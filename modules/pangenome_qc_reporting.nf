@@ -48,7 +48,9 @@ process PANGENOME_QC_REPORT {
     cp '${odgi_yaml}' inputs/odgi/
     cp '${variant_stats}' inputs/variants/${taxid}.gref.bcftools_stats.txt
     cp '${provenance}' qc/
-    multiqc inputs --module odgi --module bcftools --outdir qc --filename multiqc_report.html --force > qc/multiqc.log 2>&1
+    # Keep diagnostics in Nextflow's retained stdout even if task scratch is
+    # removed before failed outputs can be published. pipefail preserves failure.
+    multiqc inputs --module odgi --module bcftools --outdir qc --filename multiqc_report.html --force 2>&1 | tee qc/multiqc.log
     python3 '${helper}' --yaml '${odgi_yaml}' --provenance qc/graph_qc_provenance.tsv --out qc
     printf 'process\\ttool\\tversion\\n%s\\tmultiqc\\t%s\\n' '${task.process}' "\$(multiqc --version)" > qc/multiqc_versions.tsv
     """
