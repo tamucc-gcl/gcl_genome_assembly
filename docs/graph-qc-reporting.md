@@ -61,6 +61,11 @@ session. Standalone pilot task results are not automatically production cache
 entries. The implementations are also wired into normal `main.nf`; production
 resume acceptance follows review of this pilot.
 
+The launcher resolves the pipeline from `SLURM_SUBMIT_DIR`, since Slurm executes
+a spool copy of submitted scripts. `GCL_PIPELINE_DIR` can override that location.
+Git revision/diff are recorded when available; synced copies without `.git` are
+supported and retain SHA-256 fingerprints of the runtime files instead.
+
 ## Sources and follow-up order
 
 - [Native ODGI statistics options](https://github.com/pangenome/odgi/blob/master/docs/rst/commands/odgi_stats.rst)
