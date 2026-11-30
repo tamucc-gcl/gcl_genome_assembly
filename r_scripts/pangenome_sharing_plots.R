@@ -94,7 +94,7 @@ if (file.exists(model_path)) {
       scale_x_continuous(breaks = sort(unique(data$cohort_size))) +
       scale_y_continuous(labels = scales::label_comma()) +
       labs(title = str_c(str_to_title(unit_name), ' union accumulation'),
-           subtitle = 'Blue: Panacus mean; orange dashed: descriptive power-law fit when eligible',
+           subtitle = 'Blue: Panacus mean\nOrange dashed: descriptive power-law fit when eligible',
            x = str_c('Number of ', unit_name, 's'), y = 'Distinct graph sequence (Mb)')
   }))
   model_links <- c('', '## Descriptive union growth fit', '', '![Union model](growth_model.png)', '',

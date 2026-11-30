@@ -13,6 +13,12 @@ LAUNCHER=Path(__file__).resolve().parents[1]/'scripts/comparisons/run_graph_qc_r
 @unittest.skipIf(os.name=='nt','Requires the Linux shell used on CREST')
 class GraphQCLauncherTests(unittest.TestCase):
     def test_spooled_launcher_uses_submission_directory_without_git(self):
+        self.exercise_launcher()
+
+    def test_extensions_launcher_uses_submission_directory_and_baseline(self):
+        self.exercise_launcher(extensions=True)
+
+    def exercise_launcher(self,extensions=False):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);project=root/'project';pipeline=project/'gcl_genome_assembly'
             files=['main.nf','nextflow.config','scripts/comparisons/graph_qc_reporting.nf',
@@ -20,6 +26,12 @@ class GraphQCLauncherTests(unittest.TestCase):
                    'modules/pangenome_sharing_plots.nf','py_scripts/pangenome_qc_report.py',
                    'py_scripts/pangenome_growth_fit.py','py_scripts/pangenome_sharing.py',
                    'r_scripts/pangenome_sharing_plots.R']
+            if extensions:
+                files=['main.nf','nextflow.config','scripts/comparisons/graph_qc_extensions.nf',
+                    'modules/pangenome_qc_extensions.nf','py_scripts/pangenome_variability.py',
+                    'py_scripts/pangenome_qc_evidence.py','py_scripts/pangenome_sharing.py',
+                    'py_scripts/pangenome_growth_fit.py','py_scripts/pangenome_source_audit.py',
+                    'r_scripts/pangenome_qc_extensions.R']
             for name in files:
                 p=pipeline/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('fixture\n')
             source=project/'genome_assembly';sharing=source/'pangenome/1/sharing'
@@ -27,27 +39,37 @@ class GraphQCLauncherTests(unittest.TestCase):
             for name in ['denominators.json','sharing_summary.tsv','haplotype.hist.tsv','individual.hist.tsv',
                          'haplotype.growth.tsv','individual.growth.tsv','haplotype.groups.tsv','individual.groups.tsv']:
                 (sharing/name).write_text('fixture\n')
+            (sharing.parent/'pangenome_identity.tsv').write_text('fixture\n')
+            baseline=project/'accepted/results';baseline_qc=baseline/'pangenome/1/qc'
+            baseline_qc.mkdir(parents=True)
+            (baseline_qc/'graph_qc_provenance.tsv').write_text('fixture\n')
             spool=root/'spool/job123/slurm_script';spool.parent.mkdir(parents=True)
-            shutil.copyfile(LAUNCHER,spool)
+            entry='graph_qc_extensions.nf' if extensions else 'graph_qc_reporting.nf'
+            launcher=LAUNCHER.with_name('run_graph_qc_extensions.sh') if extensions else LAUNCHER
+            shutil.copyfile(launcher,spool)
             envfile=root/'bash-env';envfile.write_text('module() { :; }\n')
             bin_dir=root/'bin';bin_dir.mkdir()
             fake=bin_dir/'nextflow'
             fake.write_text('''#!/usr/bin/env bash
 set -euo pipefail
 [[ "$1" == -log && "$3" == -c && "$4" == "$EXPECTED_PIPELINE/nextflow.config" ]]
-[[ "$5" == run && "$6" == "$EXPECTED_PIPELINE/scripts/comparisons/graph_qc_reporting.nf" ]]
+[[ "$5" == run && "$6" == "$EXPECTED_PIPELINE/scripts/comparisons/$EXPECTED_ENTRY" ]]
 printf 'fixture Nextflow reached\\n' > "$2"
+mkdir -p "$EXPECTED_RUN/results"
 ''')
             fake.chmod(0o755)
             env=os.environ.copy();env.update(SLURM_SUBMIT_DIR=str(project),SLURM_JOB_ID='123',
-                BASH_ENV=str(envfile),PATH=str(bin_dir)+os.pathsep+env['PATH'],EXPECTED_PIPELINE=str(pipeline))
+                BASH_ENV=str(envfile),PATH=str(bin_dir)+os.pathsep+env['PATH'],EXPECTED_PIPELINE=str(pipeline),EXPECTED_ENTRY=entry,
+                EXPECTED_RUN=str(project/'comparisons/check'))
             env.pop('GCL_PIPELINE_DIR',None)
             out=project/'comparisons/check'
-            result=subprocess.run(['bash',str(spool),str(source),'1',str(out)],cwd=root,
+            arguments=[str(source),str(baseline),'1',str(out)] if extensions else [str(source),'1',str(out)]
+            result=subprocess.run(['bash',str(spool)]+arguments,cwd=root,
                                   env=env,capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertNotIn('not a git repository',result.stderr)
-            self.assertIn('Git metadata not supplied',(out/'inputs/source.tsv').read_text())
+            if not extensions:self.assertIn('Git metadata not supplied',(out/'inputs/source.tsv').read_text())
+            else:self.assertTrue((out/'inputs/accepted_graph_identity.tsv').is_file())
             with (out/'inputs/pipeline_sha256.tsv').open() as f:rows=list(csv.DictReader(f,delimiter='\t'))
             self.assertEqual(len(rows),9)
             self.assertTrue(all(len(row['sha256'])==64 for row in rows))

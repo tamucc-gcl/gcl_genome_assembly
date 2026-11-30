@@ -16,6 +16,7 @@ def graphReportPath(taxid, name) {
         'sequence_graph_audit.md':'representation', 'comparison_report.md':'comparison',
         'regional_report.md':'regional', 'regional_figures.md':'regional/figures',
         'sharing_report.md':'sharing', 'sharing_figures.md':'figures', 'growth_model_report.md':'sharing/model_fit',
+        'variability_report.md':'sharing/variability','graph_evidence_report.md':'qc/retained','node_degree_report.md':'qc/degree',
         'variant_report.md':'variants', 'graph_qc_report.md':'qc', 'pangenome_build_report.md':'',
         'pangenome_input_report.md':'', 'pangenome_report.md':''
     ]

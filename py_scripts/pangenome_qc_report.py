@@ -62,7 +62,7 @@ def build(source, provenance, out):
         w=csv.writer(f,delimiter='\t',lineterminator='\n');w.writerow(['taxid','graph_role','metric','value'])
         w.writerows((records[0]['taxid'],'CLIP',k,v) for k,v in numeric.items())
     scope=dict(taxid=records[0]['taxid'],graph_role='CLIP',status='completed',
-               full_graph='not assessed by this task',degree_distribution='pending',
+               full_graph='not assessed by this task',degree_distribution='separate node-degree consumer',
                independent_read_mapping='not run by this task',
                layout=records[0]['ordering'],source_sha256=records[0]['sha256'])
     (out/'graph_qc_scope.json').write_text(json.dumps(scope,indent=2)+'\n')

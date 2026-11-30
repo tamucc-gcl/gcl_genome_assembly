@@ -6,6 +6,7 @@ include { PANGENOME_NODE_COVERAGE; PANGENOME_REGIONAL } from '../modules/pangeno
 include { PANGENOME_REGIONAL_CONTEXT; PANGENOME_REGIONAL_PLOTS } from '../modules/pangenome_regional_plots.nf'
 include { PANGENOME_ODGI_QC } from '../modules/pangenome_qc_reporting.nf'
 include { PANGENOME_GROWTH_FIT } from '../modules/pangenome_growth_fit.nf'
+include { PANGENOME_VARIABILITY; PANGENOME_QC_EXTENSION_PLOTS as VARIABILITY_PLOTS } from '../modules/pangenome_qc_extensions.nf'
 
 /* Only validated CLIP handles enter biological statistics.
  * Identity grouping is audited before Panacus; ordination follows separately.
@@ -19,6 +20,7 @@ workflow PANGENOME_ANALYSIS {
     ch_versions = Channel.empty()
     ch_report = Channel.empty()
     ch_summary = Channel.empty()
+    ch_scope_tables = ch_clip_stats_input.map { taxid,gbz,og -> tuple(taxid,[]) }
     PANGENOME_STATS(ch_clip_stats_input)
     PANGENOME_ODGI_QC(ch_clip_stats_input.map { taxid,gbz,og -> tuple(taxid,og) })
     ch_versions = ch_versions.mix(PANGENOME_ODGI_QC.out.versions)
@@ -28,6 +30,14 @@ workflow PANGENOME_ANALYSIS {
         ch_versions = ch_versions.mix(PANGENOME_SHARING.out.versions)
         ch_report = PANGENOME_SHARING.out.report
         ch_summary = PANGENOME_SHARING.out.summary
+        PANGENOME_VARIABILITY(ch_clip_sharing_input.join(PANGENOME_SHARING.out.files)
+            .map { taxid,gfa,identities,tables -> tuple(taxid,gfa,tables) },
+            ['pangenome_variability.py','pangenome_sharing.py','pangenome_growth_fit.py'].collect {
+                file("${projectDir}/py_scripts/${it}",checkIfExists:true) })
+        VARIABILITY_PLOTS(PANGENOME_VARIABILITY.out.tables.map { taxid,tables -> tuple(taxid,'variability',tables) },
+            file("${projectDir}/r_scripts/pangenome_qc_extensions.R",checkIfExists:true))
+        ch_report = ch_report.mix(VARIABILITY_PLOTS.out.report)
+        ch_versions = ch_versions.mix(PANGENOME_VARIABILITY.out.versions,VARIABILITY_PLOTS.out.versions)
         PANGENOME_GROWTH_FIT(PANGENOME_SHARING.out.files,
             ['pangenome_growth_fit.py','pangenome_sharing.py'].collect { file("${projectDir}/py_scripts/${it}",checkIfExists:true) })
         ch_report = ch_report.mix(PANGENOME_GROWTH_FIT.out.report)
@@ -51,6 +61,8 @@ workflow PANGENOME_ANALYSIS {
             file("${projectDir}/py_scripts/pangenome_regional.py", checkIfExists: true),
             file("${projectDir}/tests/test_pangenome_regional.py", checkIfExists: true))
         ch_versions = ch_versions.mix(PANGENOME_NODE_COVERAGE.out.versions)
+        ch_scope_tables = PANGENOME_SHARING.out.files.join(PANGENOME_REGIONAL.out.coverage)
+            .map { taxid,tables,coverage -> tuple(taxid,(tables instanceof Collection ? tables : [tables])+[coverage]) }
         ch_report = ch_report.mix(PANGENOME_REGIONAL.out.report)
         PANGENOME_REGIONAL_CONTEXT(PANGENOME_REGIONAL.out.sharing.combine(ch_eligibility_manifest),
             file("${projectDir}/py_scripts/pangenome_regional_context.py", checkIfExists: true))
@@ -77,6 +89,7 @@ workflow PANGENOME_ANALYSIS {
     emit:
     stats = PANGENOME_STATS.out.vg_stats
     odgi_qc = PANGENOME_ODGI_QC.out.yaml.join(PANGENOME_ODGI_QC.out.provenance)
+    scope_tables = ch_scope_tables
     versions = ch_versions
     report = ch_report
     summary = ch_summary

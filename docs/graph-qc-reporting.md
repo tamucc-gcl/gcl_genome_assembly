@@ -1,8 +1,10 @@
 # Graph QC and reporting: first extension batch
 
-Implementation status: local unit tests, real MultiQC parser/report generation,
-and R figure checks precede a bounded native acceptance run. This is not full
-acceptance of the remaining graph-QC scope.
+Implementation status: first native CLIP pilot accepted (controller 1579522,
+`graph-qc-reporting-01.review.tar.gz`). ODGI completed in 1h 50m 1s at 104.6 GB
+peak RSS; MultiQC completed in 8.7s. Both parser sources, all 21 report links,
+reproducible growth fits and ordinary fit/plot cache reuse passed review.
+Production integration and the remaining graph-QC scope are not yet accepted.
 
 ## Current additions
 
@@ -35,7 +37,91 @@ Cycles do not automatically fail QC. Layout distances are not genomic distances.
 GREF VCF records are not a validated SV classification. This batch does not claim
 FULL/per-chromosome intrinsic QC, node-degree distributions, scoped node-depth
 summaries, assembly-GAF statistics, read-to-graph mapping, or validated growth
-variability bands. These remain on the agreed checklist.
+variability bands. The next batch below adds explicitly scoped consumers;
+it does not reinterpret the first pilot as having measured these already.
+
+## Retained evidence and variability extension — 2026-11-30
+
+Implemented in the normal pangenome workflow, pending full-size CREST acceptance:
+
+- Native `odgi degree -d` on the original CLIP graph, checked against the
+  accepted graph SHA-256. Publish the complete compressed node table, histogram,
+  node-weighted summary and a separate R figure. No graph mutation or compaction
+  is required for this operation.
+- Reuse global Panacus and regional coverage tables to summarize biological-unit
+  carrier depth. Repeated traversals do not count as extra carriers. Global bins
+  include unrepresented graph sequence; chromosome unions contain represented
+  sequence and may overlap. The figure shows ordinary chromosome/unplaced scopes;
+  all composite scopes remain in the evidence tables. This is not read coverage
+  or a copy-number inference.
+- Reuse FULL/CLIP node/base accounting and the retained Cactus `graph-stats.tsv`.
+  These partition statistics describe CLIP construction before final joined export;
+  they are not final chromosome-union topology. FULL topology is explicitly
+  unmeasured. No extra full-graph ODGI statistics scan is scheduled.
+- Summarize retained construction GAF when available, with identity-aware query
+  unions, overlapping span, primary/secondary/unspecified counts, match fraction
+  and optional NM edit rate. Missing tags remain unavailable. These alignments
+  target the construction graph, not a certified finalized CLIP graph; they are
+  assembly evidence, not independent read validation. Missing GAF does not trigger
+  remapping or imply zero support.
+- Extract compact carrier bitmasks from CLIP paths, deduplicating fragments and
+  repeats, and aggregate distinct node lengths by carrier pattern. Individual
+  masks union their observed haplotypes. Histograms must agree exactly with
+  accepted Panacus counts; expected union curves must agree within 1 bp.
+  Evaluate actual subset unions rather than treating bases independently.
+  Publish central 95% discrete subset quantiles and conditional SD, separately
+  for haplotypes and individuals, plus observed haplotype availability.
+
+The band describes variability **within the observed cohort**, not uncertainty
+in fitted parameters or an unsampled population. Full-cohort variability is zero
+by construction. The descriptive fit remains unchanged. No extrapolation or
+ordinary regression confidence interval is added.
+
+Controls: `pangenome_variability_max_exact=65536` subsets in total;
+`pangenome_variability_replicates=1000` uniform subsets with replacement per size
+when enumeration is too large; seed `42`; work budget `100000000` carrier-pattern
+checks. The ten-haplotype/five-individual cohort is small enough for enumeration.
+Unsupported cohorts above 64 haplotypes, or budgets supporting fewer than 100
+sampled subsets per size, report not-estimated status. Invalid graph identities
+or inconsistent evidence fail rather than silently replacing the measurements.
+Extraction has a hard one-million-pattern resource guard. The extra GFA scan is
+necessary because a frequency histogram does not retain which samples co-occur.
+
+Local validation: known linked-block variance and hypergeometric means, repeated
+walks/fragments, group folding, mismatched evidence rejection, GAF overlap and
+missing-tag handling; seven actual Nextflow tasks and seven cached tasks on
+resume. Native ODGI 0.9.4 and Python 3.11/numpy 1.26.4 were exercised. Actual R
+figures were rendered and inspected locally; pinned Linux R environments and
+full-size runtime/memory still require CREST acceptance. Retained real project
+tables were also rendered without changing their calculations.
+
+After syncing, submit from the CREST project root:
+
+```bash
+mkdir -p comparisons/graph-qc-extensions-02
+sbatch --parsable --partition=normal --job-name=graph_qc2 \
+    --time=1-00:00:00 --nodes=1 --cpus-per-task=1 \
+    --output=comparisons/graph-qc-extensions-02/slurm-%j.out \
+    gcl_genome_assembly/scripts/comparisons/run_graph_qc_extensions.sh \
+    "$PWD/genome_assembly" \
+    "$PWD/comparisons/graph-qc-reporting-01/results" \
+    373251 "$PWD/comparisons/graph-qc-extensions-02"
+```
+
+Seven tasks reuse production evidence and the accepted first-pilot graph identity.
+The native degree task initially requests 128 GB/four CPUs/four hours; carrier
+extraction requests 24 GB/one CPU/12 hours. These are resource limits, not measured
+full-size runtime predictions. No assembly, Cactus, accepted ODGI statistics,
+MultiQC or Panacus counting reruns are required. Repeat the same submission for
+ordinary pilot cache reuse. Do not run concurrent controllers in that session.
+
+Outputs: `comparisons/graph-qc-extensions-02/results/pangenome/373251/` under
+`qc/degree`, `qc/retained` and `sharing/variability`. Return the automatically
+created `comparisons/graph-qc-extensions-02.review.tar.gz` plus its
+`slurm-<jobid>.out`. The archive omits the large raw node-degree table; that table
+remains published on CREST. Production integration/resume acceptance follows
+review of this pilot. FULL/per-chromosome topology beyond the retained accounting,
+fitted-model uncertainty and independent mapper comparison remain explicit gaps.
 
 ## Bounded native pilot
 

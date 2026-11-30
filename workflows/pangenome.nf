@@ -4,6 +4,9 @@ include { PANGENOME_VARIANT_AUDIT } from '../modules/pangenome_variant_audit.nf'
 include { PANGENOME_BUILD_QC } from '../modules/pangenome_build_qc.nf'
 include { PANGENOME_SOURCE_AUDIT } from '../modules/pangenome_source_audit.nf'
 include { PANGENOME_QC_REPORT } from '../modules/pangenome_qc_reporting.nf'
+include { PANGENOME_RETAINED_QC; PANGENOME_NODE_DEGREE; PANGENOME_DEGREE_SUMMARY;
+    PANGENOME_QC_EXTENSION_PLOTS as RETAINED_QC_PLOTS;
+    PANGENOME_QC_EXTENSION_PLOTS as DEGREE_PLOTS } from '../modules/pangenome_qc_extensions.nf'
 
 /* Species selection is owned by the always-on assembly eligibility audit. */
 workflow PANGENOME {
@@ -46,6 +49,15 @@ workflow PANGENOME {
                     tuple(taxid,files.find { it.name=='bcftools_stats.txt' })
                 }), file("${projectDir}/py_scripts/pangenome_qc_report.py",checkIfExists:true))
             ch_report = ch_report.mix(PANGENOME_QC_REPORT.out.report)
+            qc_helpers=['pangenome_qc_evidence.py','pangenome_source_audit.py','pangenome_sharing.py'].collect {
+                file("${projectDir}/py_scripts/${it}",checkIfExists:true) }
+            qc_plotter=file("${projectDir}/r_scripts/pangenome_qc_extensions.R",checkIfExists:true)
+            PANGENOME_NODE_DEGREE(PANGENOME_CONSTRUCTION.out.clip_stats_input
+                .join(PANGENOME_ANALYSIS.out.odgi_qc)
+                .map { taxid,gbz,og,yaml,provenance -> tuple(taxid,og,provenance) })
+            PANGENOME_DEGREE_SUMMARY(PANGENOME_NODE_DEGREE.out.tables,qc_helpers)
+            DEGREE_PLOTS(PANGENOME_DEGREE_SUMMARY.out.tables.map { taxid,tables -> tuple(taxid,'degree',tables) },qc_plotter)
+            ch_report=ch_report.mix(DEGREE_PLOTS.out.report)
             PANGENOME_BUILD_QC(PANGENOME_CONSTRUCTION.out.support_qc
                 .join(PANGENOME_ANALYSIS.out.stats)
                 .join(PANGENOME_CONSTRUCTION.out.identities)
@@ -54,6 +66,22 @@ workflow PANGENOME {
                 },
                 file("${projectDir}/py_scripts/pangenome_build_qc.py", checkIfExists: true))
             ch_report = ch_report.mix(PANGENOME_BUILD_QC.out.report)
+            ch_retained_plot_versions = Channel.empty()
+            if(params.pangenome_growth) {
+                PANGENOME_RETAINED_QC(PANGENOME_BUILD_QC.out.files
+                    .join(PANGENOME_ANALYSIS.out.scope_tables).join(PANGENOME_CONSTRUCTION.out.support_qc)
+                    .join(PANGENOME_CONSTRUCTION.out.identities).join(PANGENOME_CONSTRUCTION.out.source_evidence)
+                    .map { taxid,representation,sharing,bundle,full,versions,identities,mappings,evidence ->
+                        def tables=(representation instanceof Collection ? representation : [representation]) +
+                            (sharing instanceof Collection ? sharing : [sharing])
+                        def names=['full_clip_graph.tsv','denominators.json','haplotype.hist.tsv','individual.hist.tsv','regional_coverage.tsv']
+                        tuple(taxid,bundle,identities,tables.findAll { it.name in names },
+                            mappings.findAll { it.name.endsWith('.gaf.gz') || it.name.endsWith('.gaf') })
+                    },qc_helpers)
+                RETAINED_QC_PLOTS(PANGENOME_RETAINED_QC.out.tables.map { taxid,tables -> tuple(taxid,'retained',tables) },qc_plotter)
+                ch_report=ch_report.mix(RETAINED_QC_PLOTS.out.report)
+                ch_retained_plot_versions = RETAINED_QC_PLOTS.out.versions
+            }
             ch_source_inputs = ch_eligibility_manifest.flatMap { manifest ->
                 def data = new groovy.json.JsonSlurper().parseText(manifest.text)
                 data.cohorts.findAll { it.ready }.collect { cohort ->
@@ -85,7 +113,9 @@ workflow PANGENOME {
             // Keep it in the build provenance but use the separately captured versions here.
             ch_versions = PANGENOME_ANALYSIS.out.versions.mix(PANGENOME_VARIANT_AUDIT.out.versions,
                                                            PANGENOME_BUILD_QC.out.versions,
-                                                           PANGENOME_QC_REPORT.out.versions)
+                                                           PANGENOME_QC_REPORT.out.versions,
+                                                           PANGENOME_NODE_DEGREE.out.versions,DEGREE_PLOTS.out.versions,
+                                                           ch_retained_plot_versions)
         }
         ch_manifest = PANGENOME_CONSTRUCTION.out.manifest
     }

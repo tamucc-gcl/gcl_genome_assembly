@@ -14,9 +14,23 @@ unqualified sizes or openness labels.
 
 First implementation batch adds separate CLIP ODGI/MultiQC consumers and
 descriptive Panacus union fits, without changing construction or Panacus counts.
-Native acceptance is pending. FULL and per-chromosome intrinsic QC, degree
-distributions, scoped depth summaries, assembly-GAF summaries and uncertainty
-exploration remain open; a completed CLIP report does not close category 10/13.
+Native CLIP pilot accepted from `graph-qc-reporting-01.review.tar.gz`
+(controller 1579522): ODGI completed in 1h 50m 1s at 104.6 GB peak RSS;
+MultiQC completed in 8.7s. Growth fit and R plots reused ordinary cache.
+Both native/parser counts reconcile, fits reproduce from retained Panacus tables,
+and all 21 Markdown links resolve. The source graph identity is recorded;
+measurements used disposable ID compaction. All 15 components were reported
+cyclic, with zero self-loops; cycles are observations, not failure criteria.
+Production main-report/resume integration is not yet accepted for this extension.
+Next batch implemented locally: separate native CLIP degree, retained
+FULL/CLIP/construction-partition accounting, scoped carrier-depth and construction
+GAF summaries, and carrier-preserving observed-cohort subset variability.
+Seven actual tasks and seven cached tasks passed a small-graph Nextflow test;
+real retained tables and R renders were checked. Full-size CREST acceptance is
+pending in `graph-qc-extensions-02`; see the command and precise limits in
+[graph QC reporting](../docs/graph-qc-reporting.md). FULL/per-chromosome topology
+beyond retained accounting, fitted-model uncertainty, mapper comparison and
+production integration remain open; category 10/13 is not closed.
 
 ## Graph-intrinsic QC and pangenome MultiQC
 
