@@ -3,6 +3,7 @@ include { PANGENOME_ANALYSIS } from './pangenome_analysis.nf'
 include { PANGENOME_VARIANT_AUDIT } from '../modules/pangenome_variant_audit.nf'
 include { PANGENOME_BUILD_QC } from '../modules/pangenome_build_qc.nf'
 include { PANGENOME_SOURCE_AUDIT } from '../modules/pangenome_source_audit.nf'
+include { PANGENOME_QC_REPORT } from '../modules/pangenome_qc_reporting.nf'
 
 /* Species selection is owned by the always-on assembly eligibility audit. */
 workflow PANGENOME {
@@ -39,6 +40,12 @@ workflow PANGENOME {
             PANGENOME_VARIANT_AUDIT(PANGENOME_CONSTRUCTION.out.variant_input,
                 file("${projectDir}/py_scripts/pangenome_variant_audit.py", checkIfExists: true))
             ch_report = ch_report.mix(PANGENOME_VARIANT_AUDIT.out.report)
+            PANGENOME_QC_REPORT(PANGENOME_ANALYSIS.out.odgi_qc
+                .join(PANGENOME_VARIANT_AUDIT.out.files.map { taxid, products ->
+                    def files = products instanceof Collection ? products : [products]
+                    tuple(taxid,files.find { it.name=='bcftools_stats.txt' })
+                }), file("${projectDir}/py_scripts/pangenome_qc_report.py",checkIfExists:true))
+            ch_report = ch_report.mix(PANGENOME_QC_REPORT.out.report)
             PANGENOME_BUILD_QC(PANGENOME_CONSTRUCTION.out.support_qc
                 .join(PANGENOME_ANALYSIS.out.stats)
                 .join(PANGENOME_CONSTRUCTION.out.identities)
@@ -77,7 +84,8 @@ workflow PANGENOME {
             // The legacy construction `cactus --version` row reports Toil, not Cactus.
             // Keep it in the build provenance but use the separately captured versions here.
             ch_versions = PANGENOME_ANALYSIS.out.versions.mix(PANGENOME_VARIANT_AUDIT.out.versions,
-                                                           PANGENOME_BUILD_QC.out.versions)
+                                                           PANGENOME_BUILD_QC.out.versions,
+                                                           PANGENOME_QC_REPORT.out.versions)
         }
         ch_manifest = PANGENOME_CONSTRUCTION.out.manifest
     }

@@ -15,8 +15,8 @@ def graphReportPath(taxid, name) {
         'clipping_report.md':'representation', 'source_report.md':'representation',
         'sequence_graph_audit.md':'representation', 'comparison_report.md':'comparison',
         'regional_report.md':'regional', 'regional_figures.md':'regional/figures',
-        'sharing_report.md':'sharing', 'sharing_figures.md':'figures',
-        'variant_report.md':'variants', 'pangenome_build_report.md':'',
+        'sharing_report.md':'sharing', 'sharing_figures.md':'figures', 'growth_model_report.md':'sharing/model_fit',
+        'variant_report.md':'variants', 'graph_qc_report.md':'qc', 'pangenome_build_report.md':'',
         'pangenome_input_report.md':'', 'pangenome_report.md':''
     ]
     if (!folders.containsKey(name.toString())) throw new IllegalArgumentException("Register published report location for ${name}")

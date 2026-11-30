@@ -79,16 +79,38 @@ save_panels('sharing_partition', map(units, function(unit_name) {
     labs(title = str_c(str_to_title(unit_name), ' partition'), subtitle = threshold_label(unit_name),
          x = NULL, y = '% represented graph bp', fill = 'Sharing tier')
 }))
+model_path <- file.path(input, 'growth_model_curves.tsv')
+model_links <- character()
+if (file.exists(model_path)) {
+  model <- read_tsv(model_path, show_col_types = FALSE)
+  save_panels('growth_model', map(units, function(unit_name) {
+    data <- model |> filter(unit == unit_name)
+    if (!nrow(data)) return(ggplot() +
+      annotate('text', x = 0, y = 0, label = 'Union curve was not requested; no model fitted') +
+      theme_void() + labs(title = str_c(str_to_title(unit_name), ' union accumulation')))
+    ggplot(data, aes(cohort_size, observed_bp / 1e6)) +
+      geom_line(color = '#0072B2', linewidth = .8) + geom_point(color = '#0072B2', size = 2) +
+      geom_line(aes(y = fitted_bp / 1e6), color = '#D55E00', linetype = 'dashed', linewidth = .8, na.rm = TRUE) +
+      scale_x_continuous(breaks = sort(unique(data$cohort_size))) +
+      scale_y_continuous(labels = scales::label_comma()) +
+      labs(title = str_c(str_to_title(unit_name), ' union accumulation'),
+           subtitle = 'Blue: Panacus mean; orange dashed: descriptive power-law fit when eligible',
+           x = str_c('Number of ', unit_name, 's'), y = 'Distinct graph sequence (Mb)')
+  }))
+  model_links <- c('', '## Descriptive union growth fit', '', '![Union model](growth_model.png)', '',
+    '[Fit scope, coefficients and limitations](../sharing/model_fit/growth_model_report.md) · [PDF](growth_model.pdf)', '',
+    'The fit does not extrapolate or provide population confidence intervals. Open/closed labels use an explicitly configured cutoff.')
+}
 write_lines(c('# Sequence sharing across the cohort', '',
   'These figures describe distinct sequence represented in the CLIP graph. Haplotype presence counts each assembly copy; individual presence counts a sequence once when either included haplotype carries it. Graph representation and assembly quality affect apparent absence.', '',
   '## Accumulation as assemblies are added', '',
   '![Growth curves](growth.png)', '',
-  'Panacus values are plotted directly, without openness fits or invented uncertainty bands. Growth quorum is evaluated at each cohort size and differs from the all-but-one softcore partition threshold.', '',
+  'Panacus values are plotted directly. Growth quorum is evaluated at each cohort size and differs from the all-but-one softcore partition threshold. The separate union-model figure is descriptive; no uncertainty band is implied.', '',
   '[Growth PDF](growth.pdf)', '', '## How widely sequence is shared', '',
   '![Sharing histogram](sharing_histogram.png)', '', '[Histogram PDF](sharing_histogram.pdf)', '',
   '## Sharing categories', '', '![Sharing partition](sharing_partition.png)', '', '[Partition PDF](sharing_partition.pdf)', '',
   'Histogram and partition colors use the same thresholds and precedence: core, softcore, shell, cloud. Private sequence is not an additional disjoint tier. Values describe graph representation, not biological novelty.', '',
-  'Source tables: [sharing summary](../sharing/sharing_summary.tsv), [haplotype growth](../sharing/haplotype.growth.tsv), [individual growth](../sharing/individual.growth.tsv).'),
+  'Source tables: [sharing summary](../sharing/sharing_summary.tsv), [haplotype growth](../sharing/haplotype.growth.tsv), [individual growth](../sharing/individual.growth.tsv).', model_links),
   file.path(output, 'sharing_figures.md'))
 packages <- c('tidyverse', 'ggplot2', 'patchwork')
 tibble(tool = c('R', packages), version = c(as.character(getRversion()), map_chr(packages, ~ as.character(packageVersion(.x))))) |>

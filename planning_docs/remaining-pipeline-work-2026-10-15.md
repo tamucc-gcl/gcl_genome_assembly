@@ -1,6 +1,6 @@
 # Canonical pipeline rework checklist
 
-Updated 2026-11-24 (contamination status reconciled). This is the current 13-category checklist; older checkpoint
+Updated 2026-11-30 (production FCS acceptance and remaining execution plan). This is the current 13-category checklist; older checkpoint
 narratives are acceptance evidence, not current instructions to repeat investigations.
 The supported core is defined by [interface 1.0](../docs/core-interface.md).
 
@@ -14,11 +14,59 @@ The supported core is defined by [interface 1.0](../docs/core-interface.md).
 | 6. Unified Markdown reporting and freeze | Accepted | [Core-freeze-01](core-freeze-01-assessment.md): native PASS, 875 cached/64 completed tasks, 543 report links, zero version-record issues and unchanged selected evidence |
 | 7. Operational cleanup | Accepted | [Combined integration](core-integration-02-assessment.md); ordinary Nextflow cache handling and exact YaHS replay |
 | 8. PSMC | Accepted | Five individuals, 55 verified fits, core integration and read-support audits passed. Auto routes paired haplotypes to Dipcall and a sole assembly from a diploid individual to HiFi. Method-history disagreement is a deferred open question, not an implementation blocker; [assessment and decision](psmc-methods-and-cohort-acceptance-2026-11-09.md) |
-| 9. Contamination screening / evidence | Full-cohort FCS and reporting accepted; production resume pending | Ten assemblies passed FCS-adaptor + GX cleanup, exact-final-FASTA audits, complete category partitions, shared-colour GC/depth pies and cross-stage/detail reports. Ordinary cache reuse verified. Normal production resume remains for main-report integration. Heuristic sampling retired; full BlobTools branch retained optional, full-database acceptance deferred. See [current scope and acceptance](../docs/contamination.md) |
-| 10. Graph QC | Planned | Bounded read-to-graph self-mapping plus separately scheduled missing intrinsic graph metrics; [agreed QC/MultiQC scope](pangenome-qc-growth-followup.md) |
+| 9. Contamination screening / evidence | Accepted in production | Production v5 phase 2: ten final assemblies have no actionable FCS findings; four approved chimera cuts verified and two joins retained; all 214 report-completeness checks satisfied. Published report validation passed on CREST with 1,018 links after allowing legitimate empty GX removed-sequence FASTAs. Outputs restored under assembly/<stage>/decontam. Heuristic sampling retired; full BlobTools branch retained optional, full-database acceptance deferred. See [current scope and acceptance](../docs/contamination.md) |
+| 10. Graph QC | First CLIP ODGI/MultiQC batch implemented; native pilot pending | Separate native ODGI consumer and parser-accounted MultiQC report; FULL/per-chromosome/depth/degree/GAF measurements and later mapper comparison remain open; [first pilot](../docs/graph-qc-reporting.md) |
 | 11. Private/accessory evidence | Planned | Distinguish individual/haplotype privacy, missing representation and detection power |
 | 12. Graph SV interpretation / supplementary SyRI | Planned | Known-answer method validation and bounded pilot; active SyRI route remains a pilot |
-| 13. Additional graph products / presentation | Planned | Restore pangenome MultiQC; haplotype/individual growth fits, open/closed summary and confidence-band exploration; [agreed scope](pangenome-qc-growth-followup.md) |
+| 13. Additional graph products / presentation | First fit/report batch implemented; acceptance and uncertainty exploration pending | Descriptive union fits for both groupings, native MultiQC integration and R model figures; no unvalidated bands. Local parser, retained-table renders and Nextflow compile passed; [agreed scope](pangenome-qc-growth-followup.md) |
+
+## Efficient completion plan — 2026-11-30
+
+Use production v5 phase 2 as the accepted assembly/FCS baseline. Keep its work
+directory, launch cache, input manifests and graph identities. Do not repeat
+assembly, FCS, chimera discovery or PSMC acceptance merely to develop graph analyses.
+Audit current outputs before generating new ones: retained prototype modules are
+not proof that an optional analysis is integrated or validated.
+
+1. **ODGI/MultiQC and Panacus QC/reporting (10 + 13).** Reuse the accepted
+   graph, VCF statistics, grouping ledgers and growth tables. Implement missing
+   native QC and separate descriptive fits/rendering. Validate fixtures, real
+   retained tables and report links, then one bounded native graph run. Keep
+   subset-variability exploration explicitly open until validated.
+2. **Gretl pilot.** Compare its metrics, semantics and resource use against ODGI.
+   Integrate only additions that justify their maintenance and computation.
+3. **K-mer Pangrowth pilot.** Compare haplotype and individual accumulation with
+   Panacus on matched sequence scopes, retaining the distinction between k-mer
+   diversity and distinct graph bp. Record k, canonicalization, ambiguous-base
+   handling, grouping and resource cost; do not reinterpret one as the other.
+4. **Giraffe versus GraphAligner pilot.** Use matched deterministic read subsets
+   for graph-consistency QC; measure index construction separately from mapping.
+   Select a supported production method from evidence, not mapper popularity.
+5. **Swave testing.** Begin with known-answer rearrangements and then bounded
+   real regions from existing graph exports, supplemented by the retained SyRI
+   pilot. Establish supported event classes and missingness before cohort runs.
+6. **Private/accessory evidence.** Reuse accepted memberships and compatible
+   read evidence, distinguishing haplotype-private from individual-private,
+   clipping, repeat ambiguity and limited detection power.
+7. **Combined native acceptance.** Integrate each accepted pilot into normal
+   main.nf and the existing reports as it is built. Bundle compatible extensions
+   into one cohort run, followed by a short resume/cache check. Check biological
+   group identities, output accounting, rendered figures, statuses and report
+   links. Do not overlap controllers using the same launch session.
+8. **Final production-tree cleanup and release.** Apply the cleanup gate below
+   after selecting the retained implementations. Inventory dependencies before
+   removing development-only files; preserve project inputs/results, optional
+   full BlobTools runtime and explicitly requested sketches. Reconcile docs and
+   defaults, test supported routes and verify a direct production launch/resume.
+   The final run should reuse expensive accepted tasks wherever inputs are unchanged.
+
+For every expensive addition, the pilot handoff must state expected new versus
+cached tasks, a bounded resource request and a compact collection command. Set
+cohort resources from measurements, not an assumed runtime. Avoid repeated
+full-cohort test runs for report-only changes. Automatic chimera cutting, renewed
+contamination heuristics and full-database BlobTools benchmarking remain deferred.
+ONT inclusion, if pursued in the separate chat, is coordinated through an explicit
+merge point and focused shared-input regression rather than a second redesign here.
 
 ## Core freeze and cleanup
 

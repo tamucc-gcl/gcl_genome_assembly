@@ -4,6 +4,20 @@ Agreed scope, 2026-11-05. This schedules additions for the next pangenome work;
 it does not enable them or reopen the accepted core gate. The canonical checklist
 remains [remaining work](remaining-pipeline-work-2026-10-15.md).
 
+Execution order agreed 2026-11-30: ODGI/MultiQC and Panacus reporting first;
+Gretl pilot and integration only if worthwhile; a **k-mer Pangrowth pilot**
+against matched Panacus sequence scopes; Giraffe versus GraphAligner; Swave
+validation; private/accessory evidence. K-mer and graph-bp growth measure
+different objects. The Pangrowth pilot must record k, canonicalization,
+ambiguous-base policy and haplotype/individual grouping rather than compare
+unqualified sizes or openness labels.
+
+First implementation batch adds separate CLIP ODGI/MultiQC consumers and
+descriptive Panacus union fits, without changing construction or Panacus counts.
+Native acceptance is pending. FULL and per-chromosome intrinsic QC, degree
+distributions, scoped depth summaries, assembly-GAF summaries and uncertainty
+exploration remain open; a completed CLIP report does not close category 10/13.
+
 ## Graph-intrinsic QC and pangenome MultiQC
 
 Implement the measurements missing from the current core, alongside existing
