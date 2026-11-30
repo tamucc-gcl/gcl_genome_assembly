@@ -7,9 +7,13 @@ acceptance of the remaining graph-QC scope.
 ## Current additions
 
 - A separate `PANGENOME_ODGI_QC` consumer reads the accepted CLIP ODGI graph.
-  `odgi stats -m` produces the complete native MultiQC YAML, including component
+  `odgi stats -m -l -s -g -d` produces the complete native MultiQC YAML, including component
   acyclicity, self-loops, base composition and 1D layout-distance measurements.
-  The input is hashed and never sorted or changed. Existing graph construction,
+  ODGI 0.9.4 does not enable the layout calculations with `-m` alone despite its
+  help text, so they are requested explicitly. The input is hashed and never
+  changed. If ODGI requires compact node IDs, only a disposable task-local copy
+  is optimized with `odgi sort -O`; this does not topologically reorder nodes,
+  and compaction is recorded in the ordering provenance. Existing graph construction,
   basic statistics and sharing task scripts are unchanged.
 - MultiQC 1.25.1 combines that YAML with existing `bcftools stats` evidence.
   Both parser outputs are mandatory; native ODGI counts must match the parsed
@@ -52,7 +56,8 @@ or contamination searches. The ODGI task initially requests four CPUs and
 128 GB based on prior graph-statistics measurements; measure its actual runtime
 and memory rather than assuming a cost for the richer metrics. The other tasks
 are small report/fit/render operations. There is one graph scan plus hashing;
-the graph is not copied into the pilot archive.
+the graph is not copied into the pilot archive. Sparse node IDs may require a
+temporary optimized copy; the task checks available disk before creating it.
 
 Output: `comparisons/graph-qc-reporting-01/results/pangenome/373251/`.
 Return `comparisons/graph-qc-reporting-01.review.tar.gz` and its `slurm-<jobid>.out`.

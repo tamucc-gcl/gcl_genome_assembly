@@ -14,7 +14,7 @@ def build(source, provenance, out):
               'weakly_connected_components','num_nodes_self_loops',
               'mean_links_length','sum_of_path_node_distances')
     if not isinstance(data,dict) or any(k not in data for k in required):
-        raise ValueError('Incomplete ODGI MultiQC schema; use odgi stats -m')
+        raise ValueError('Incomplete ODGI MultiQC schema; use odgi stats -m -l -s -g -d')
     components=[x['component'] for x in data['weakly_connected_components']]
     if len(components)!=data['num_weakly_connected_components']:
         raise ValueError('ODGI component count mismatch')
@@ -76,9 +76,9 @@ def build(source, provenance, out):
     lines += [f'| {k} | {v:,} |' for k,v in numeric.items()]
     lines += ['',f'[Native ODGI evidence]({raw.name}) · [Summary table](graph_qc_summary.tsv)','',
               'Cycles and self-loops can represent real variation and do not automatically fail QC. '
-              'Link lengths and path-node distances describe the existing 1D node ordering; '
+              'Link lengths and path-node distances describe the recorded 1D node ordering; '
               'they are not physical genomic distances or direct error rates. '
-              'The graph was not sorted or modified.','',
+              'The accepted graph was not modified. Any task-local node-ID compaction is recorded in the provenance table.','',
               'The bcftools section describes the GREF VCF export; its record counts are not classified biological SV events. '
               'FULL graph metrics, node-degree distributions and independent read-to-graph QC are not claimed here. '
               'Existing source-retention flags remain in the separate source-accounting report; '
