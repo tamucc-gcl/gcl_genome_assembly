@@ -34,6 +34,28 @@ class ReportValidation(unittest.TestCase):
             self.assertTrue(any('absent.png' in e for e in result['errors']))
             self.assertTrue(any('#unknown' in e for e in result['errors']))
 
+    def test_empty_gx_removed_sequence_is_valid_but_missing_still_fails(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);self.fixture(root)
+            relative='assembly/contig/decontam/fcs/A.contaminants.fasta'
+            target=root/relative;target.parent.mkdir(parents=True);target.touch()
+            with (root/'assembly_report.md').open('a') as h:
+                h.write(f'[GX removed sequence]({relative})\n')
+            self.assertEqual(validate(root)['status'],'PASS')
+            target.unlink()
+            self.assertEqual(validate(root)['status'],'FAIL')
+
+    def test_empty_other_fasta_and_empty_image_still_fail(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);self.fixture(root)
+            relative='assembly/contig/decontam/fcs/A.contaminants.fasta'
+            target=root/relative;target.parent.mkdir(parents=True);target.touch()
+            (root/'assembly_report.md').write_text(f'![Not an image]({relative})\n')
+            self.assertEqual(validate(root)['status'],'FAIL')
+            (root/'other.fasta').touch()
+            (root/'assembly_report.md').write_text('[Other FASTA](other.fasta)\n')
+            self.assertEqual(validate(root)['status'],'FAIL')
+
     def test_registered_detail_reports_are_checked_too(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);self.fixture(root)

@@ -26,6 +26,16 @@ def anchors(text):
     return result
 
 
+def valid_empty_removed_sequence(root, target):
+    # GX emits an empty FASTA when cleaning removes no sequence. This is an
+    # expected result file, not a missing report. Keep the exception restricted
+    # to the pipeline's published removed-sequence outputs.
+    parts=target.relative_to(root).parts
+    return (len(parts)==5 and parts[0]=='assembly' and
+            parts[1] in ('contig','scaffold') and parts[2:4]==('decontam','fcs') and
+            parts[4].endswith('.contaminants.fasta'))
+
+
 def validate(root):
     root=Path(os.path.abspath(root))
     errors=[];checked=0
@@ -71,7 +81,8 @@ def validate(root):
             checked+=1
             if not is_image and target.is_dir():
                 continue  # Directory navigation is a valid report link.
-            if not target.is_file() or target.stat().st_size==0:
+            if not target.is_file() or (target.stat().st_size==0 and
+                    (is_image or not valid_empty_removed_sequence(root,target))):
                 errors.append(str(doc.relative_to(root))+': missing/empty target '+value);continue
             if target.suffix.lower()=='.md' and target not in queued:
                 queued.add(target);docs.append(target)
