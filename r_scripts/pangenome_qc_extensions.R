@@ -48,7 +48,11 @@ if(kind=='variability') {
 } else if(kind=='degree') {
   data <- read_table('node_degree_histogram.tsv')
   figure <- ggplot(data,aes(degree,nodes))+geom_col(fill='#0072B2')+
-    scale_y_continuous(trans='log1p',labels=scales::label_comma())+
+    scale_y_continuous(trans='log1p',
+      breaks=c(0,10^(0:ceiling(log10(max(data$nodes))))),
+      labels=function(x) { x <- signif(x,8)
+        ifelse(x>=1e6,paste0(x/1e6,'M'),
+          ifelse(x>=1e3,paste0(x/1e3,'k'),as.character(x))) })+
     labs(title='CLIP node-degree distribution',x='Native ODGI node degree',y='Nodes (log1p scale)',
          caption='Node-weighted topology measurement, not a copy-number estimate or biological pass/fail criterion.')
   name <- 'node_degree';report <- 'node_degree_report.md'

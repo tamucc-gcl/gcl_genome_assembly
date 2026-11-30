@@ -15,10 +15,10 @@ The supported core is defined by [interface 1.0](../docs/core-interface.md).
 | 7. Operational cleanup | Accepted | [Combined integration](core-integration-02-assessment.md); ordinary Nextflow cache handling and exact YaHS replay |
 | 8. PSMC | Accepted | Five individuals, 55 verified fits, core integration and read-support audits passed. Auto routes paired haplotypes to Dipcall and a sole assembly from a diploid individual to HiFi. Method-history disagreement is a deferred open question, not an implementation blocker; [assessment and decision](psmc-methods-and-cohort-acceptance-2026-11-09.md) |
 | 9. Contamination screening / evidence | Accepted in production | Production v5 phase 2: ten final assemblies have no actionable FCS findings; four approved chimera cuts verified and two joins retained; all 214 report-completeness checks satisfied. Published report validation passed on CREST with 1,018 links after allowing legitimate empty GX removed-sequence FASTAs. Outputs restored under assembly/<stage>/decontam. Heuristic sampling retired; full BlobTools branch retained optional, full-database acceptance deferred. See [current scope and acceptance](../docs/contamination.md) |
-| 10. Graph QC | First native pilot accepted; retained-evidence/degree extension awaiting CREST | Controller 1579522: ODGI 1h50m, 104.6 GB peak RSS; both MultiQC sources and 21 links valid. New seven-task fixture and cache test passed. Full-size retained accounting/depth/GAF and CLIP degree acceptance, remaining topology scope, production integration and later mapper comparison stay open; [pilot command](../docs/graph-qc-reporting.md) |
+| 10. Graph QC | Two native pilots accepted; production integration pending | Controller 1579545: seven tasks, no failures; degree 30m09s/92.8 GB, carrier variability 8m02s/5.7 GB. Counts/identity and retained evidence reconcile; degree-axis fix rendered locally. Remaining topology scope, production integration and later mapper comparison stay open; [assessment](graph-qc-extensions-02-assessment.md) |
 | 11. Private/accessory evidence | Planned | Distinguish individual/haplotype privacy, missing representation and detection power |
 | 12. Graph SV interpretation / supplementary SyRI | Planned | Known-answer method validation and bounded pilot; active SyRI route remains a pilot |
-| 13. Additional graph products / presentation | First native fits accepted; subset-variability extension locally tested | Both groupings' fits reproduce. Carrier-preserving conditional subset quantiles pass known-answer tests, exact Panacus reconciliation and actual-task/cache checks; full-size CREST acceptance pending. No population or fitted-parameter confidence interval claimed; [agreed scope](pangenome-qc-growth-followup.md) |
+| 13. Additional graph products / presentation | Native fits and conditional subset variability accepted; production integration pending | Both groupings' fits reproduce. All 1,023/31 nonempty subsets independently recalculated; exact Panacus reconciliation; native ODGI heaps known-example check passed. No population or fitted-parameter confidence interval claimed; [agreed scope](pangenome-qc-growth-followup.md) |
 
 ## Efficient completion plan — 2026-11-30
 
@@ -34,7 +34,9 @@ not proof that an optional analysis is integrated or validated.
    retained tables and report links, then one bounded native graph run. Keep
    subset-variability exploration explicitly open until validated.
 2. **Gretl pilot.** Compare its metrics, semantics and resource use against ODGI.
-   Integrate only additions that justify their maintenance and computation.
+   Run [the bounded pilot](../docs/gretl-pilot.md) before the combined production
+   integration gate. Clearer presentation of existing QC is also a valid benefit.
+   Integrate additions that justify their maintenance and computation.
 3. **K-mer Pangrowth pilot.** Compare haplotype and individual accumulation with
    Panacus on matched sequence scopes, retaining the distinction between k-mer
    diversity and distinct graph bp. Record k, canonicalization, ambiguous-base

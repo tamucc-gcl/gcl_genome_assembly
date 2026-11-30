@@ -6,6 +6,14 @@ peak RSS; MultiQC completed in 8.7s. Both parser sources, all 21 report links,
 reproducible growth fits and ordinary fit/plot cache reuse passed review.
 Production integration and the remaining graph-QC scope are not yet accepted.
 
+The second native pilot is also accepted for computation/evidence: controller
+1579545, seven successful tasks, no retries. Carrier variability took 8m02s at
+5.7 GB; native degree took 30m09s at 92.8 GB. Exact retained subset results and
+graph counts reconcile; the known-example `odgi heaps` cross-check passed.
+A degree-axis labeling correction was rendered locally from native evidence.
+See [the second-pilot assessment](../planning_docs/graph-qc-extensions-02-assessment.md)
+for limitations and the remaining production integration gate.
+
 ## Current additions
 
 - A separate `PANGENOME_ODGI_QC` consumer reads the accepted CLIP ODGI graph.
@@ -42,7 +50,8 @@ it does not reinterpret the first pilot as having measured these already.
 
 ## Retained evidence and variability extension — 2026-11-30
 
-Implemented in the normal pangenome workflow, pending full-size CREST acceptance:
+Implemented in the normal pangenome workflow; full-size standalone CREST
+computation accepted, production integration pending:
 
 - Native `odgi degree -d` on the original CLIP graph, checked against the
   accepted graph SHA-256. Publish the complete compressed node table, histogram,
@@ -92,7 +101,7 @@ walks/fragments, group folding, mismatched evidence rejection, GAF overlap and
 missing-tag handling; seven actual Nextflow tasks and seven cached tasks on
 resume. Native ODGI 0.9.4 and Python 3.11/numpy 1.26.4 were exercised. Actual R
 figures were rendered and inspected locally; pinned Linux R environments and
-full-size runtime/memory still require CREST acceptance. Retained real project
+full-size runtime/memory were subsequently accepted in the second pilot. Retained real project
 tables were also rendered without changing their calculations.
 
 After syncing, submit from the CREST project root:
@@ -167,3 +176,7 @@ supported and retain SHA-256 fingerprints of the runtime files instead.
 After this work: Gretl pilot; integration if useful; k-mer Pangrowth comparison;
 Giraffe versus GraphAligner; Swave testing; private/accessory evidence. No
 additional tool is enabled merely by appearing on that list.
+
+The user selected [Gretl testing](gretl-pilot.md) before the combined production
+integration/resume check, allowing useful QC/presentation additions to be tested
+together. The separate graph-QC pilot remains accepted for its measured scope.

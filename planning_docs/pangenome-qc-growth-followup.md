@@ -26,8 +26,11 @@ Next batch implemented locally: separate native CLIP degree, retained
 FULL/CLIP/construction-partition accounting, scoped carrier-depth and construction
 GAF summaries, and carrier-preserving observed-cohort subset variability.
 Seven actual tasks and seven cached tasks passed a small-graph Nextflow test;
-real retained tables and R renders were checked. Full-size CREST acceptance is
-pending in `graph-qc-extensions-02`; see the command and precise limits in
+real retained tables and R renders were checked. Full-size CREST computation is
+accepted in `graph-qc-extensions-02`: seven tasks, exact subset/histogram
+reconciliation, and native pinned plotting dependencies. An independent known
+example also passed against ODGI heaps. A cosmetic degree-axis fix was verified
+locally. See [the assessment](graph-qc-extensions-02-assessment.md) and precise limits in
 [graph QC reporting](../docs/graph-qc-reporting.md). FULL/per-chromosome topology
 beyond retained accounting, fitted-model uncertainty, mapper comparison and
 production integration remain open; category 10/13 is not closed.
