@@ -27,7 +27,20 @@ process GRETL_PILOT_EXTRACT {
     python3 '${helper}' select --identities '${identities}' --groups '${groups}' --out prepared/selection.json \\
         --start ${params.pilot_start} --span ${params.pilot_span}
     region=\$(python3 -c 'import json;print(json.load(open("prepared/selection.json"))["path_range"])')
-    odgi extract -i '${og}' -r "\$region" -c 1 -d 0 -O -t ${task.cpus} -o regional.og
+    # extract -O compacts its OUTPUT; ODGI 0.9.4 still requires compact INPUT IDs.
+    # Use a disposable copy without changing relative order or the accepted graph.
+    source_bytes=\$(stat -Lc '%s' '${og}')
+    required_bytes=\$((2 * source_bytes))
+    available_bytes=\$(df -PB1 . | awk 'NR==2 {print \$4}')
+    if (( available_bytes < required_bytes )); then
+        echo "Insufficient task disk for disposable ID compaction: need \$required_bytes bytes, available \$available_bytes" >&2
+        exit 1
+    fi
+    printf 'source_bytes\\trequired_free_bytes\\tavailable_free_bytes\\tinput_id_policy\\n%s\\t%s\\t%s\\t%s\\n' \\
+        "\$source_bytes" "\$required_bytes" "\$available_bytes" \\
+        'disposable odgi sort -O; relative node order retained; accepted graph unchanged' > prepared/extraction_preparation.tsv
+    odgi sort -i '${og}' -o extract_input.og -O -t ${task.cpus}
+    odgi extract -i extract_input.og -r "\$region" -c 1 -d 0 -O -t ${task.cpus} -o regional.og
     odgi view -i regional.og -g > regional.gfa
     python3 '${helper}' prepare --gfa regional.gfa --identities '${identities}' --out prepared
     odgi stats -i regional.og -m > prepared/region.odgi.stats.yaml

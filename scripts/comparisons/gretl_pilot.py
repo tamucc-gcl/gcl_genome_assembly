@@ -137,7 +137,8 @@ def report(prepared,raw,out):
     table(out/'validation.tsv',checks,['grouping','measurement','status','native','reference'])
     (out/'pilot_report.md').write_text('# Gretl bounded pilot\n\n![Checked grouped metrics](gretl_groups.png)\n\n'
         '[PDF](gretl_groups.pdf) · [Displayed values](presentation.tsv) · [Validation](validation.tsv) · [Region selection](../prepared/selection.json) · '
-        '[Identity rewrites](../prepared/path_identity.tsv) · [Expected counts](../prepared/expected.json)\n\n'
+        '[Identity rewrites](../prepared/path_identity.tsv) · [Expected counts](../prepared/expected.json) · '
+        '[Extraction preparation](../prepared/extraction_preparation.tsv)\n\n'
         'One extracted reference interval with graph context, not a whole-genome result. Native ODGI extraction truncates paths and changes boundary degrees. '
         'All displayed values come from Gretl and reconcile with the regional GFA. Distinct means deduplicated within each displayed group, not private to that group. '
         'A lower distinct/traversed fraction reflects repeated graph-node traversal, not an automatic assembly error. Missing regional groups are not evidence of whole-genome absence.\n\n'

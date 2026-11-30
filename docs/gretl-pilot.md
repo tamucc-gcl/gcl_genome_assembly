@@ -8,7 +8,12 @@ The pilot does not enable Gretl in the supported production workflow.
 ## Scope and reproducibility
 
 Use the accepted production CLIP OG, checking its SHA-256 against the first
-accepted graph-QC pilot. Native ODGI 0.9.4 extracts reference chromosome 1
+accepted graph-QC pilot. ODGI extract 0.9.4 requires compact input IDs; its `-O`
+option only compacts the output. Create a disposable `odgi sort -O` copy first,
+preserving relative node order and recording that preparation. Check available
+task disk against twice the original OG size using symlink-following file size
+(`stat -L`); the 120 GB production OG therefore requires about 240 GB free.
+The large temporary copy stays in task scratch and is not published. Native ODGI 0.9.4 extracts reference chromosome 1
 (or the first numerically named audited reference chromosome) at 1–2 Mb,
 with native context-step setting 1, path-fragment merging disabled (`-d 0`),
 and disposable ID compaction (`-O`). Export this regional graph using native
@@ -63,7 +68,8 @@ remain available for evaluating other metrics and presentation. The first figure
 shows traversed sequence and distinct/traversed sequence by biological grouping.
 
 Local acceptance: three known-answer tests with the real pinned Gretl binary;
-four actual Nextflow tasks, four cached tasks on resume, report links and real
+the actual Nextflow fixture uses sparse source IDs and exercises disposable input
+compaction, four tasks, four cached tasks on resume, report links and real
 R rendering inspected. The local R render used installed Windows R; the pinned
 Linux R environment still requires native CREST acceptance for this pilot.
 
@@ -85,7 +91,8 @@ sbatch --parsable --partition=normal --job-name=gretl_pilot \
 Four tasks: one extraction/preparation task (four CPUs, 128 GB, four-hour limit),
 two independent grouped Gretl tasks (four CPUs, 16 GB, two-hour limit each), and
 one report/R task. The large original OG must still be hashed and loaded for
-extraction; a small regional analysis does not eliminate that overhead. These
+extraction and create the temporary compacted copy; a small regional analysis
+does not eliminate that overhead. These
 limits are provisional, not promised runtimes. No assemblies, Cactus construction
 or existing global QC calculations are rerun.
 

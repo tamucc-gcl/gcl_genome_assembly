@@ -20,7 +20,7 @@ for pass in first resume; do
 done
 [[ $(grep -c 'Cached process >' "$root/resume.log") -eq 4 ]]
 python3 - "$root/results" <<'PY'
-import csv,json,re,sys
+import csv,hashlib,json,re,sys
 from pathlib import Path
 root=Path(sys.argv[1]);report=root/'report/pilot_report.md'
 for target in re.findall(r'!?\[[^\]]*\]\(([^)]+)\)',report.read_text()):
@@ -29,5 +29,12 @@ assert (report.parent/'gretl_groups.png').stat().st_size>1000
 with (report.parent/'validation.tsv').open() as handle:checks=list(csv.DictReader(handle,delimiter='\t'))
 assert sum(r['status']=='PASS' for r in checks)==2
 assert set(json.loads((root/'prepared/expected.json').read_text())['groupings']['individual'])=={'A'}
-print('PASS: four actual pilot tasks, checked native metrics, rendered figures/report links and four cached tasks')
+with (root/'prepared/extraction_preparation.tsv').open() as handle:preparation=next(csv.DictReader(handle,delimiter='\t'))
+assert 'disposable odgi sort -O' in preparation['input_id_policy']
+assert int(preparation['required_free_bytes'])==2*int(preparation['source_bytes'])
+source=root.parent/'source/pangenome/1/1.og'
+assert int(preparation['source_bytes'])==source.stat().st_size
+with (root.parent/'baseline/pangenome/1/qc/graph_qc_provenance.tsv').open() as handle:identity=next(csv.DictReader(handle,delimiter='\t'))
+assert hashlib.sha256(source.read_bytes()).hexdigest()==identity['sha256']
+print('PASS: sparse-ID input compaction, four actual pilot tasks, native metrics, figure/report links and four cached tasks')
 PY
