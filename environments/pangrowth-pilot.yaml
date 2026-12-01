@@ -1,0 +1,11 @@
+name: pangrowth-pilot
+channels:
+  - conda-forge
+dependencies:
+  - python=3.11
+  - cmake=3.31.6
+  - make=4.4.1
+  - gxx_linux-64=13.3.0
+  - sysroot_linux-64=2.17
+  - zlib=1.3.2
+  - curl=8.12.1

@@ -16,6 +16,13 @@ implemented below. See [the pilot assessment](../planning_docs/gretl-pilot-01-as
 
 ## Whole-graph integration
 
+Full-size native consumer accepted from `gretl-full-qc-01.review.tar.gz`,
+controller 1580359: four successful tasks, exact graph/group reconciliation,
+75 verified heatmap values and 12 valid report links. Preparation took 38m05s
+at 104.5 GB; Gretl took 4m50s/32.9 GB and 5m35s/38.4 GB for the two groupings.
+The full-cohort heatmap renders cleanly. See [the acceptance assessment](../planning_docs/gretl-full-qc-01-assessment.md).
+Combined production reporting/resume validation remains pending.
+
 User decision, 2026-12-01: Gretl is additional default-on QC, preserving ODGI and
 Panacus. `pangenome_gretl=true` runs whenever eligible graph construction and
 analysis are enabled, independently of `pangenome_growth`. Set it to false to
@@ -55,8 +62,8 @@ Local full-graph fixture acceptance: sparse source IDs, known repeated/reverse
 traversals, correct reference/individual grouping, more-than-64-haplotype
 carrier checks, actual four-task workflow, valid published links, inspected R
 heatmap, unchanged source identity and ordinary four-task cache reuse.
-Production main.nf compiles. Full-size resource use and combined production
-report/resume acceptance remain pending.
+Production main.nf compiles. Full-size resource use and native consumer evidence
+are now accepted; combined production report/resume acceptance remains pending.
 
 Before the combined production run, exercise these actual new consumers on the
 full existing graph without rebuilding assemblies or Cactus:
@@ -70,13 +77,16 @@ sbatch --parsable --partition=normal --job-name=gretl_full \
     "$PWD/genome_assembly" 373251 "$PWD/comparisons/gretl-full-qc-01"
 ```
 
-Initial limits: preparation 128 GB/four CPUs/eight hours; each Gretl task
-192 GB/four CPUs/24 hours; rendering 4 GB/one CPU/one hour. These are provisional
-limits, not measurements extrapolated from the regional pilot. Scratch checks
+Current limits: preparation 128 GB/four CPUs/eight hours; each Gretl task
+64 GB on the first attempt, 128 GB on retry, four CPUs/24 hours; rendering
+4 GB/one CPU/one hour. The first full-size acceptance used 192 GB requests for
+the Gretl tasks; the lower requests follow measured peaks and change no evidence.
+Scratch checks
 reserve three original OG sizes for its compact copy and the two GFA views.
 Return the automatic `comparisons/gretl-full-qc-01.review.tar.gz` plus the Slurm
 log. Normal `-resume` is enabled. The default is implemented as requested;
-full-graph operational acceptance must precede calling the revamp complete.
+the accepted native consumer still needs the combined production report/cache
+gate before calling the revamp complete.
 
 ## Scope and reproducibility
 

@@ -1,6 +1,6 @@
 # Canonical pipeline rework checklist
 
-Updated 2026-11-30 (production FCS acceptance and remaining execution plan). This is the current 13-category checklist; older checkpoint
+Updated 2026-12-01 (full-graph Gretl acceptance and remaining execution plan). This is the current 13-category checklist; older checkpoint
 narratives are acceptance evidence, not current instructions to repeat investigations.
 The supported core is defined by [interface 1.0](../docs/core-interface.md).
 
@@ -15,7 +15,7 @@ The supported core is defined by [interface 1.0](../docs/core-interface.md).
 | 7. Operational cleanup | Accepted | [Combined integration](core-integration-02-assessment.md); ordinary Nextflow cache handling and exact YaHS replay |
 | 8. PSMC | Accepted | Five individuals, 55 verified fits, core integration and read-support audits passed. Auto routes paired haplotypes to Dipcall and a sole assembly from a diploid individual to HiFi. Method-history disagreement is a deferred open question, not an implementation blocker; [assessment and decision](psmc-methods-and-cohort-acceptance-2026-11-09.md) |
 | 9. Contamination screening / evidence | Accepted in production | Production v5 phase 2: ten final assemblies have no actionable FCS findings; four approved chimera cuts verified and two joins retained; all 214 report-completeness checks satisfied. Published report validation passed on CREST with 1,018 links after allowing legitimate empty GX removed-sequence FASTAs. Outputs restored under assembly/<stage>/decontam. Heuristic sampling retired; full BlobTools branch retained optional, full-database acceptance deferred. See [current scope and acceptance](../docs/contamination.md) |
-| 10. Graph QC | Two native pilots accepted; production integration pending | Controller 1579545: seven tasks, no failures; degree 30m09s/92.8 GB, carrier variability 8m02s/5.7 GB. Counts/identity and retained evidence reconcile; degree-axis fix rendered locally. Remaining topology scope, production integration and later mapper comparison stay open; [assessment](graph-qc-extensions-02-assessment.md) |
+| 10. Graph QC | ODGI/Panacus extensions and full-CLIP Gretl native consumers accepted; production report/resume gate pending | Gretl controller 1580359: four successful tasks, matching graph/group counts and 75 heatmap values; [Gretl acceptance](gretl-full-qc-01-assessment.md). Earlier [ODGI/Panacus acceptance](graph-qc-extensions-02-assessment.md) retained. Remaining topology scope, combined production validation and later mapper comparison stay open |
 | 11. Private/accessory evidence | Planned | Distinguish individual/haplotype privacy, missing representation and detection power |
 | 12. Graph SV interpretation / supplementary SyRI | Planned | Known-answer method validation and bounded pilot; active SyRI route remains a pilot |
 | 13. Additional graph products / presentation | Native fits and conditional subset variability accepted; production integration pending | Both groupings' fits reproduce. All 1,023/31 nonempty subsets independently recalculated; exact Panacus reconciliation; native ODGI heaps known-example check passed. No population or fitted-parameter confidence interval claimed; [agreed scope](pangenome-qc-growth-followup.md) |
@@ -39,12 +39,18 @@ not proof that an optional analysis is integrated or validated.
    Integrate additions that justify their maintenance and computation.
    Regional pilot technically accepted; [review and integration recommendation](gretl-pilot-01-assessment.md).
    The user chose default-on supplementary Gretl and a curated heatmap. Whole-CLIP
-   integration is implemented and fixture/cache tested; [full-size native acceptance](../docs/gretl-pilot.md#whole-graph-integration)
-   and combined production reporting remain pending. The shipped native plotting scripts were evaluated.
+   integration is implemented and fixture/cache tested; [full-size native acceptance](gretl-full-qc-01-assessment.md)
+   now passes. Combined production reporting/resume remains pending. The shipped native plotting scripts were evaluated.
 3. **K-mer Pangrowth pilot.** Compare haplotype and individual accumulation with
    Panacus on matched sequence scopes, retaining the distinction between k-mer
    diversity and distinct graph bp. Record k, canonicalization, ambiguous-base
    handling, grouping and resource cost; do not reinterpret one as the other.
+   The [standalone full-CLIP pilot](../docs/pangrowth-pilot.md) is built, with native
+   known-answer and seven-task/cache checks; full-cohort CREST acceptance is pending.
+   After finishing this pilot, revisit the combined QC report: restore useful
+   earlier QC figures, compare the regional clustered Gretl presentation with the
+   current heatmap, and explain differences and follow-up evidence. Avoid invented
+   universal pass/fail thresholds or equating traversal differences with graph errors.
 4. **Giraffe versus GraphAligner pilot.** Use matched deterministic read subsets
    for graph-consistency QC; measure index construction separately from mapping.
    Select a supported production method from evidence, not mapper popularity.

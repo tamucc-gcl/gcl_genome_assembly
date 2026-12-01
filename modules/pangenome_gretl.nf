@@ -32,7 +32,8 @@ process PANGENOME_GRETL_PREPARE {
 process PANGENOME_GRETL_STATS {
     tag "${taxid}:${unit}"
     cpus 4
-    memory '192 GB'
+    // Full-CLIP acceptance peaked at 38.4 GB; preserve headroom on retry.
+    memory { task.attempt == 1 ? '64 GB' : '128 GB' }
     time '24h'
     conda 'bioconda::gretl=0.1.1=hc1c3326_2'
     input:
