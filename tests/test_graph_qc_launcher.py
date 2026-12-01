@@ -21,7 +21,10 @@ class GraphQCLauncherTests(unittest.TestCase):
     def test_gretl_launcher_uses_submission_directory_and_baseline(self):
         self.exercise_launcher(extensions=True,gretl=True)
 
-    def exercise_launcher(self,extensions=False,gretl=False):
+    def test_full_gretl_launcher_uses_submission_directory(self):
+        self.exercise_launcher(extensions=True,gretl=True,full=True)
+
+    def exercise_launcher(self,extensions=False,gretl=False,full=False):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);project=root/'project';pipeline=project/'gcl_genome_assembly'
             files=['main.nf','nextflow.config','scripts/comparisons/graph_qc_reporting.nf',
@@ -38,6 +41,9 @@ class GraphQCLauncherTests(unittest.TestCase):
             if gretl:
                 files=['main.nf','nextflow.config','scripts/comparisons/gretl_pilot.nf',
                        'scripts/comparisons/gretl_pilot.py','scripts/comparisons/gretl_pilot.R']
+            if full:
+                files=['main.nf','nextflow.config','modules/pangenome_gretl.nf','py_scripts/pangenome_gretl.py',
+                       'r_scripts/pangenome_gretl.R','scripts/comparisons/gretl_full_qc.nf']
             for name in files:
                 p=pipeline/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('fixture\n')
             source=project/'genome_assembly';sharing=source/'pangenome/1/sharing'
@@ -53,6 +59,7 @@ class GraphQCLauncherTests(unittest.TestCase):
             entry='graph_qc_extensions.nf' if extensions else 'graph_qc_reporting.nf'
             launcher=LAUNCHER.with_name('run_graph_qc_extensions.sh') if extensions else LAUNCHER
             if gretl:entry='gretl_pilot.nf';launcher=LAUNCHER.with_name('run_gretl_pilot.sh')
+            if full:entry='gretl_full_qc.nf';launcher=LAUNCHER.with_name('run_gretl_full_qc.sh')
             shutil.copyfile(launcher,spool)
             envfile=root/'bash-env';envfile.write_text('module() { :; }\n')
             bin_dir=root/'bin';bin_dir.mkdir()
@@ -71,14 +78,16 @@ mkdir -p "$EXPECTED_RUN/results"
             env.pop('GCL_PIPELINE_DIR',None)
             out=project/'comparisons/check'
             arguments=[str(source),str(baseline),'1',str(out)] if extensions else [str(source),'1',str(out)]
+            if full:arguments=[str(source),'1',str(out)]
             result=subprocess.run(['bash',str(spool)]+arguments,cwd=root,
                                   env=env,capture_output=True,text=True)
             self.assertEqual(result.returncode,0,result.stdout+result.stderr)
             self.assertNotIn('not a git repository',result.stderr)
             if not extensions:self.assertIn('Git metadata not supplied',(out/'inputs/source.tsv').read_text())
+            elif full:self.assertTrue((out/'inputs/pangenome_identity.tsv').is_file())
             else:self.assertTrue((out/'inputs/accepted_graph_identity.tsv').is_file())
             with (out/'inputs/pipeline_sha256.tsv').open() as f:rows=list(csv.DictReader(f,delimiter='\t'))
-            self.assertEqual(len(rows),4 if gretl else 9)
+            self.assertEqual(len(rows),5 if full else 4 if gretl else 9)
             self.assertTrue(all(len(row['sha256'])==64 for row in rows))
             self.assertTrue(Path(str(out)+'.review.tar.gz').is_file())
             self.assertTrue((out/'nextflow-123.log').is_file())

@@ -37,6 +37,10 @@ not proof that an optional analysis is integrated or validated.
    Run [the bounded pilot](../docs/gretl-pilot.md) before the combined production
    integration gate. Clearer presentation of existing QC is also a valid benefit.
    Integrate additions that justify their maintenance and computation.
+   Regional pilot technically accepted; [review and integration recommendation](gretl-pilot-01-assessment.md).
+   The user chose default-on supplementary Gretl and a curated heatmap. Whole-CLIP
+   integration is implemented and fixture/cache tested; [full-size native acceptance](../docs/gretl-pilot.md#whole-graph-integration)
+   and combined production reporting remain pending. The shipped native plotting scripts were evaluated.
 3. **K-mer Pangrowth pilot.** Compare haplotype and individual accumulation with
    Panacus on matched sequence scopes, retaining the distinction between k-mer
    diversity and distinct graph bp. Record k, canonicalization, ambiguous-base

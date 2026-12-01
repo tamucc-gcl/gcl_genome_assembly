@@ -85,6 +85,7 @@ scaffolder is supported. Shotgun + Hi-C scaffolding is not wired.
 | `pairwise_alignment_mode` | Within-sample, reference or all-pairs modes as validated by the comparison planner |
 | `run_pangenome`, `pangenome_validate_only` | Optional eligible-species graph build or input-only validation |
 | `pangenome_growth`, `pangenome_popstruct` | Accepted sharing/growth/regional and descriptive similarity/ordination/tree outputs |
+| `pangenome_gretl` | Default `true`: supplementary whole-CLIP Gretl graph/group statistics and curated QC heatmap; disable with `false`. Full-size native acceptance pending; [scope](gretl-pilot.md#whole-graph-integration) |
 
 Reference selection is independent of graph admission/construction. Fragmented phased
 assemblies may contribute graph sequence without becoming chromosome voters or references.

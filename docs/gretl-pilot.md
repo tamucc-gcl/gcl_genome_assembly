@@ -3,7 +3,80 @@
 Decision, 2026-11-30: assess Gretl before the next production integration/resume
 gate, so useful additions can be integrated together. Better presentation of
 existing QC is a valid benefit even when a metric overlaps ODGI or Panacus.
-The pilot does not enable Gretl in the supported production workflow.
+The regional pilot alone did not enable Gretl in the production workflow.
+
+Native regional pilot accepted on 2026-12-01: four successful tasks, matching
+ODGI/Gretl graph counts, audited grouping and 14 valid report links. Gretl took
+under one second per grouping; original-graph preparation took 32m11s/106 GB.
+The shipped Gretl plotting scripts were also rendered locally from returned tables
+to evaluate the presentation criterion. Recommendation is to keep Gretl optional
+and consider a curated heatmap of validated existing QC; adoption remains a user
+decision at that review. The user subsequently requested default-on integration,
+implemented below. See [the pilot assessment](../planning_docs/gretl-pilot-01-assessment.md).
+
+## Whole-graph integration
+
+User decision, 2026-12-01: Gretl is additional default-on QC, preserving ODGI and
+Panacus. `pangenome_gretl=true` runs whenever eligible graph construction and
+analysis are enabled, independently of `pangenome_growth`. Set it to false to
+disable. Validate-only and disabled graph construction do not run Gretl.
+
+The production implementation analyzes the **whole accepted CLIP graph**, not a
+reference window. A disposable native ODGI ID-compacted copy is streamed to two
+GFA views with explicit audited grouping; sequences, links and path traversals
+are preserved. A bounded numpy carrier representation independently checks
+distinct group sequence, including more than 64 haplotypes. Node-ID-dependent
+metrics are retained raw but excluded from the curated heatmap.
+
+Four tasks: input preparation; native graph and grouped Gretl statistics for each
+of haplotype/individual groupings; and independent validation/R presentation.
+All raw tables, stderr, binary fingerprints, commands, measured runtime and
+identity rewrites are retained. The large GFA views stay in Nextflow work/cache,
+not published reports. No regional selection or heuristic filtering is used.
+
+Results publish under `pangenome/<taxid>/qc/gretl/`. `gretl_report.md` and the R
+heatmap are included in the ordinary graph report alongside existing QC. Heatmap
+fields are traversed bp, within-group distinct bp, node traversals,
+distinct/traversed fraction and reverse-oriented bp fraction. Count/length
+columns scale to the maximum in each biological grouping; fractions retain
+their native 0-1 scale. Original values and scaling are explicit in TSV. Reverse
+orientation is not an inversion call; individual redundancy includes expected
+sharing between its included haplotypes. No clustering or composite quality
+score is supplied. Known Gretl 0.1.1 denominator/label issues remain raw and
+explicit rather than being silently corrected or plotted as validated values.
+
+Dependencies are pinned: ODGI 0.9.4, Python 3.11/numpy 1.26.4 for input
+preparation; Gretl 0.1.1 build hc1c3326_2; R 4.3.3, ggplot2 3.5.2 and readr
+2.1.5 for rendering. Pinned Gretl's graph-size accumulation uses u32, so graphs
+above 4,294,967,295 distinct bp fail with an explicit unsupported-size message
+before native statistics. This limit should be reassessed when upgrading Gretl.
+
+Local full-graph fixture acceptance: sparse source IDs, known repeated/reverse
+traversals, correct reference/individual grouping, more-than-64-haplotype
+carrier checks, actual four-task workflow, valid published links, inspected R
+heatmap, unchanged source identity and ordinary four-task cache reuse.
+Production main.nf compiles. Full-size resource use and combined production
+report/resume acceptance remain pending.
+
+Before the combined production run, exercise these actual new consumers on the
+full existing graph without rebuilding assemblies or Cactus:
+
+```bash
+mkdir -p comparisons/gretl-full-qc-01
+sbatch --parsable --partition=normal --job-name=gretl_full \
+    --time=2-00:00:00 --nodes=1 --cpus-per-task=1 \
+    --output=comparisons/gretl-full-qc-01/slurm-%j.out \
+    gcl_genome_assembly/scripts/comparisons/run_gretl_full_qc.sh \
+    "$PWD/genome_assembly" 373251 "$PWD/comparisons/gretl-full-qc-01"
+```
+
+Initial limits: preparation 128 GB/four CPUs/eight hours; each Gretl task
+192 GB/four CPUs/24 hours; rendering 4 GB/one CPU/one hour. These are provisional
+limits, not measurements extrapolated from the regional pilot. Scratch checks
+reserve three original OG sizes for its compact copy and the two GFA views.
+Return the automatic `comparisons/gretl-full-qc-01.review.tar.gz` plus the Slurm
+log. Normal `-resume` is enabled. The default is implemented as requested;
+full-graph operational acceptance must precede calling the revamp complete.
 
 ## Scope and reproducibility
 
