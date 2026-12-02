@@ -58,6 +58,7 @@ process PANGENOME_GRETL_REPORT {
     input:
     tuple val(taxid),path(prepared,stageAs:'prepared/*'),path(raw,stageAs:'raw/*')
     path(helper)
+    path(report_helper)
     path(plotter)
     output:
     tuple val(taxid),path('gretl/gretl_report.md'),emit:report
@@ -68,7 +69,7 @@ process PANGENOME_GRETL_REPORT {
     set -euo pipefail
     mkdir gretl
     cp -L prepared/* raw/* gretl/
-    python3 '${helper}' report --prepared prepared --raw raw --out gretl
+    python3 '${report_helper}' --prepared prepared --raw raw --out gretl
     Rscript '${plotter}' gretl
     """
 }
@@ -77,6 +78,7 @@ workflow PANGENOME_GRETL {
     take:
     ch_graph
     helper
+    report_helper
     plotter
     main:
     PANGENOME_GRETL_PREPARE(ch_graph,helper)
@@ -85,7 +87,7 @@ workflow PANGENOME_GRETL {
     },helper)
     ch_metadata=PANGENOME_GRETL_PREPARE.out.files.map { taxid,files -> tuple(taxid,files.findAll { !it.name.endsWith('.gfa') }) }
     ch_raw=PANGENOME_GRETL_STATS.out.files.groupTuple(size:2).map { taxid,files -> tuple(taxid,files.flatten()) }
-    PANGENOME_GRETL_REPORT(ch_metadata.join(ch_raw),helper,plotter)
+    PANGENOME_GRETL_REPORT(ch_metadata.join(ch_raw),helper,report_helper,plotter)
     emit:
     report=PANGENOME_GRETL_REPORT.out.report
     files=PANGENOME_GRETL_REPORT.out.files

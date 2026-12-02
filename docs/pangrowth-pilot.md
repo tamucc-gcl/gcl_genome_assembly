@@ -2,7 +2,10 @@
 
 This standalone pilot compares native Pangrowth accumulation with the accepted
 Panacus tables. It does not change production defaults or rebuild the graph.
-Finish this comparison before deciding whether Pangrowth adds useful evidence.
+Decision, 2026-12-01: retain Pangrowth as an optional supplementary analysis,
+disabled by default. Use 21-mers as the recommended inexpensive comparison and
+31-mers as an explicit sensitivity option. The standalone pilot is accepted;
+optional production integration remains planned, not yet implemented.
 The next reporting revision must make graph differences interpretable and graph
 quality straightforward to assess; it is not limited to changing heatmap colours.
 
@@ -99,7 +102,12 @@ builds the pinned source, spells a sparse-ID OG, runs all four production-k
 counts, renders the R figure and checks report links and the original graph hash.
 Its Panacus-format fixture baseline is independently enumerated over graph-node
 subsets; it is not claimed to be a native Panacus run. A second launch must cache
-all seven tasks. Full-cohort resource acceptance remains to be measured on CREST.
+all seven tasks. The [full-cohort CREST pilot](../planning_docs/pangrowth-pilot-01-assessment.md)
+also passed: export took 15m35s/89.2 GB; 21-mer tasks took about 1.5 minutes/47 GB,
+whereas 31-mer tasks took 3–3.5 hours/62–65 GB. All seven tasks succeeded without
+retry. Native full-cohort resume was not included in that returned archive.
+Optional production integration remains planned; these are supplementary sequence-sharing
+measurements, not a graph-correctness test.
 
 Sources: [Pangrowth source](https://github.com/gi-bielefeld/pangrowth),
 [Revisiting pangenome openness with k-mers](https://peercommunityjournal.org/item/10.24072/pcjournal.415.pdf).

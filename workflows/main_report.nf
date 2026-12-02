@@ -61,9 +61,10 @@ workflow MAIN_REPORTING {
     ANNOTATION_AUDIT(annotations,annotation_helper)
     registry=graph_reports.filter { taxid, product -> product.name!='pangenome_manifest.tsv' }.map { taxid,md ->
         def review=md.name in ['source_sequences.tsv','source_audit.json']
-        [type:md.name=='sharing_summary.tsv' ? 'pangenome_summary' : md.name=='source_sequences.tsv' ? 'graph_review_rows' : md.name=='source_audit.json' ? 'graph_review_audit' : 'pangenome',id:taxid.toString(),
-         path:review ? "pangenome/${taxid}/representation/${md.name}".toString() : md.name=='sharing_summary.tsv' ? "pangenome/${taxid}/sharing/sharing_summary.tsv".toString() : graphReportPath(taxid,md.name),
-         content:md.name=='source_sequences.tsv' ? graphReviewRows(md) : review || md.name=='sharing_summary.tsv' ? md.text : '',
+        def measurement=md.name in ['graph_qc_summary.tsv','graph_qc_provenance.tsv']
+        [type:measurement ? 'pangenome_measurements' : md.name=='sharing_summary.tsv' ? 'pangenome_summary' : md.name=='source_sequences.tsv' ? 'graph_review_rows' : md.name=='source_audit.json' ? 'graph_review_audit' : 'pangenome',id:taxid.toString(),
+         path:measurement ? "pangenome/${taxid}/qc/${md.name}".toString() : review ? "pangenome/${taxid}/representation/${md.name}".toString() : md.name=='sharing_summary.tsv' ? "pangenome/${taxid}/sharing/sharing_summary.tsv".toString() : graphReportPath(taxid,md.name),
+         content:md.text,
          note:md.name=='source_report.md' ? (md.readLines().find { it.startsWith('Status:') } ?: '') : '']
     }.mix(graph_reports.filter { taxid, product -> product.name=='pangenome_manifest.tsv' }.flatMap { taxid, manifest ->
         manifest.readLines().drop(1).collect { it.split('\t', -1) }
@@ -105,7 +106,9 @@ workflow MAIN_REPORTING {
         contact_resolutions:(params.hic_plot_resolutions ?: '1000000,500000,250000,100000').toString(),
         comparisons_enabled:params.run_post_assembly != false && params.run_pairwise_alignments,
         comparison_mode:(params.pairwise_alignment_mode ?: 'within_sample').toString(),
-        graph_enabled:params.run_pangenome,graph_validate_only:params.pangenome_validate_only,psmc_enabled:params.run_psmc] }
+        graph_enabled:params.run_pangenome,graph_validate_only:params.pangenome_validate_only,
+        gretl_enabled:params.pangenome_gretl,sharing_enabled:params.pangenome_growth,
+        relationships_enabled:params.pangenome_popstruct,psmc_enabled:params.run_psmc] }
     MAIN_REPORT(eligibility,expected,name_maps.map { m,p -> p }.toList(),
         paintings.flatMap { m,ref,tsv,json -> [tsv,json] }.toList(),
         qc_metrics.ifEmpty(fallback),decisions,verifications,registry,context,versions,

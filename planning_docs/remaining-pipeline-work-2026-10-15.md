@@ -22,6 +22,26 @@ The supported core is defined by [interface 1.0](../docs/core-interface.md).
 
 ## Efficient completion plan — 2026-11-30
 
+Report design update, 2026-12-02: use the [integrated pangenome report plan](../docs/pangenome-report-plan.md)
+for existing and expected outputs. It includes the newly agreed component/chromosome
+assessment and read-consistency QC; tree/PCoA, sharing/growth, optional Pangrowth,
+validated SV/rearrangement summaries and private/accessory support belong in
+non-QC results. Keep prototype-only products conditional and avoid generated
+project-specific interpretation. This changes presentation contracts, not the
+accepted evidence or the agreed mapper → Swave → private/accessory evaluation order.
+The shorter layout is implemented and locally checked with real evidence and a
+six-task production-collector fixture/resume. Next build the component/chromosome
+assessment, then the bounded mapper pilot; combine production-sized report
+publication acceptance with compatible subsequent work.
+User accepted the report structure on 2026-12-02. Defer further presentation
+review until the other pangenome components are finished; continue with the
+component/chromosome assessment now. This acceptance does not close the remaining
+analysis or production-publication gates.
+The [component/chromosome consumer](../docs/component-chromosome-qc.md) is now
+built as a three-task standalone pilot. Native fixture, membership/coordinate
+checks, R rendering and three cached tasks pass. Full-size CREST acceptance and
+production activation remain pending; no default production task was enabled.
+
 Use production v5 phase 2 as the accepted assembly/FCS baseline. Keep its work
 directory, launch cache, input manifests and graph identities. Do not repeat
 assembly, FCS, chimera discovery or PSMC acceptance merely to develop graph analyses.
@@ -46,11 +66,20 @@ not proof that an optional analysis is integrated or validated.
    diversity and distinct graph bp. Record k, canonicalization, ambiguous-base
    handling, grouping and resource cost; do not reinterpret one as the other.
    The [standalone full-CLIP pilot](../docs/pangrowth-pilot.md) is built, with native
-   known-answer and seven-task/cache checks; full-cohort CREST acceptance is pending.
-   After finishing this pilot, revisit the combined QC report: restore useful
+   known-answer and seven-task/cache checks; [full-cohort CREST acceptance](pangrowth-pilot-01-assessment.md)
+   passes (controller 1580501, seven tasks, zero failures/retries). The 21-mer
+   counts took about 1.5 minutes each; 31-mers took 3–3.5 hours. Retaining optional
+   supplementary sequence-sharing evidence is approved by the user, disabled by
+   default, with 21-mers recommended and 31-mers an explicit sensitivity option.
+   Optional production integration remains planned. Next revisit the combined QC report: restore useful
    earlier QC figures, compare the regional clustered Gretl presentation with the
    current heatmap, and explain differences and follow-up evidence. Avoid invented
    universal pass/fail thresholds or equating traversal differences with graph errors.
+   The [report-design revision](graph-qc-report-design-01.md) now provides a local
+   real-evidence preview, actual-unit group comparisons, labelled relative heatmap,
+   embedded earlier figures and a QC reading guide. User design review and combined
+   production report/resume acceptance remain pending; no evidence-generating
+   graph calculations changed.
 4. **Giraffe versus GraphAligner pilot.** Use matched deterministic read subsets
    for graph-consistency QC; measure index construction separately from mapping.
    Select a supported production method from evidence, not mapper popularity.

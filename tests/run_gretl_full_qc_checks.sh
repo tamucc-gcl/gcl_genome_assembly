@@ -20,12 +20,23 @@ for pass in first resume; do
 done
 [[ $(grep -c 'Cached process >' "$root/resume.log") -eq 4 ]]
 python3 - "$root" <<'PY'
-import csv,hashlib,json,re,sys
+import csv,hashlib,json,re,sys,statistics
 from pathlib import Path
 root=Path(sys.argv[1]);out=root/'results/pangenome/1/qc/gretl';report=out/'gretl_report.md'
 for target in re.findall(r'!?\[[^\]]*\]\(([^)]+)\)',report.read_text()):
     assert (out/target).is_file(),target
 assert (out/'gretl_heatmap.png').stat().st_size>1000
+assert (out/'gretl_groups.png').stat().st_size>1000
+with (out/'heatmap_values.tsv').open() as handle:values=list(csv.DictReader(handle,delimiter='\t'))
+with (out/'display_values.tsv').open() as handle:display=list(csv.DictReader(handle,delimiter='\t'))
+lookup={(r['grouping'],r['unit'],r['metric']):float(r['value']) for r in values}
+for r in display:assert float(r['native_value'])==lookup[r['grouping'],r['unit'],r['metric']]
+for key in {(r['grouping'],r['metric']) for r in display}:
+    selected=[r for r in display if (r['grouping'],r['metric'])==key]
+    nums=[float(r['native_value']) for r in selected];spread=statistics.stdev(nums) if len(nums)>1 else 0
+    for r in selected:
+        expected_value=(float(r['native_value'])-statistics.mean(nums))/spread if spread else 0
+        assert abs(float(r['within_group_sd'])-expected_value)<1e-9
 expected=json.loads((out/'expected.json').read_text())
 assert expected['nodes']==24 and expected['graph_bp']==300
 assert len(expected['groupings']['haplotype'])==3 and len(expected['groupings']['individual'])==2

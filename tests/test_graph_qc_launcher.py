@@ -27,7 +27,10 @@ class GraphQCLauncherTests(unittest.TestCase):
     def test_pangrowth_launcher_uses_submission_directory(self):
         self.exercise_launcher(extensions=True,pangrowth=True)
 
-    def exercise_launcher(self,extensions=False,gretl=False,full=False,pangrowth=False):
+    def test_component_launcher_uses_submission_directory(self):
+        self.exercise_launcher(extensions=True,components=True)
+
+    def exercise_launcher(self,extensions=False,gretl=False,full=False,pangrowth=False,components=False):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);project=root/'project';pipeline=project/'gcl_genome_assembly'
             files=['main.nf','nextflow.config','scripts/comparisons/graph_qc_reporting.nf',
@@ -46,11 +49,16 @@ class GraphQCLauncherTests(unittest.TestCase):
                        'scripts/comparisons/gretl_pilot.py','scripts/comparisons/gretl_pilot.R']
             if full:
                 files=['main.nf','nextflow.config','modules/pangenome_gretl.nf','py_scripts/pangenome_gretl.py',
-                       'r_scripts/pangenome_gretl.R','scripts/comparisons/gretl_full_qc.nf']
+                       'py_scripts/pangenome_gretl_report.py','r_scripts/pangenome_gretl.R','scripts/comparisons/gretl_full_qc.nf']
             if pangrowth:
                 files=['main.nf','nextflow.config','scripts/comparisons/pangrowth_pilot.nf',
                        'scripts/comparisons/pangrowth_pilot.py','scripts/comparisons/pangrowth_pilot.R',
                        'environments/pangrowth-pilot.yaml']
+            if components:
+                files=['main.nf','nextflow.config','modules/pangenome_components.nf',
+                    'py_scripts/pangenome_component_inputs.py','py_scripts/pangenome_components.py',
+                    'py_scripts/pangenome_regional.py','py_scripts/pangenome_build_qc.py',
+                    'r_scripts/pangenome_components.R','scripts/comparisons/component_chromosome_qc.nf']
             for name in files:
                 p=pipeline/name;p.parent.mkdir(parents=True,exist_ok=True);p.write_text('fixture\n')
             source=project/'genome_assembly';sharing=source/'pangenome/1/sharing'
@@ -68,6 +76,7 @@ class GraphQCLauncherTests(unittest.TestCase):
             if gretl:entry='gretl_pilot.nf';launcher=LAUNCHER.with_name('run_gretl_pilot.sh')
             if full:entry='gretl_full_qc.nf';launcher=LAUNCHER.with_name('run_gretl_full_qc.sh')
             if pangrowth:entry='pangrowth_pilot.nf';launcher=LAUNCHER.with_name('run_pangrowth_pilot.sh')
+            if components:entry='component_chromosome_qc.nf';launcher=LAUNCHER.with_name('run_component_chromosome_qc.sh')
             shutil.copyfile(launcher,spool)
             envfile=root/'bash-env';envfile.write_text('module() { :; }\n')
             bin_dir=root/'bin';bin_dir.mkdir()
@@ -93,9 +102,9 @@ mkdir -p "$EXPECTED_RUN/results"
             self.assertNotIn('not a git repository',result.stderr)
             if not extensions:self.assertIn('Git metadata not supplied',(out/'inputs/source.tsv').read_text())
             elif full:self.assertTrue((out/'inputs/pangenome_identity.tsv').is_file())
-            elif not pangrowth:self.assertTrue((out/'inputs/accepted_graph_identity.tsv').is_file())
+            elif not pangrowth and not components:self.assertTrue((out/'inputs/accepted_graph_identity.tsv').is_file())
             with (out/'inputs/pipeline_sha256.tsv').open() as f:rows=list(csv.DictReader(f,delimiter='\t'))
-            self.assertEqual(len(rows),5 if full or pangrowth else 4 if gretl else 9)
+            self.assertEqual(len(rows),8 if components else 6 if full else 5 if pangrowth else 4 if gretl else 9)
             self.assertTrue(all(len(row['sha256'])==64 for row in rows))
             self.assertTrue(Path(str(out)+'.review.tar.gz').is_file())
             self.assertTrue((out/'nextflow-123.log').is_file())

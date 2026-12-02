@@ -45,6 +45,7 @@ workflow PANGENOME {
                 PANGENOME_GRETL(PANGENOME_CONSTRUCTION.out.clip_stats_input.join(PANGENOME_CONSTRUCTION.out.identities)
                     .map { taxid,gbz,og,identities -> tuple(taxid,og,identities) },
                     file("${projectDir}/py_scripts/pangenome_gretl.py",checkIfExists:true),
+                    file("${projectDir}/py_scripts/pangenome_gretl_report.py",checkIfExists:true),
                     file("${projectDir}/r_scripts/pangenome_gretl.R",checkIfExists:true))
                 ch_report=ch_report.mix(PANGENOME_GRETL.out.report)
                 ch_gretl_versions=PANGENOME_GRETL.out.versions
@@ -59,6 +60,10 @@ workflow PANGENOME {
                     tuple(taxid,files.find { it.name=='bcftools_stats.txt' })
                 }), file("${projectDir}/py_scripts/pangenome_qc_report.py",checkIfExists:true))
             ch_report = ch_report.mix(PANGENOME_QC_REPORT.out.report)
+            ch_summary = ch_summary.mix(PANGENOME_QC_REPORT.out.files.flatMap { taxid,products ->
+                def files=products instanceof Collection ? products : [products]
+                files.findAll { it.name in ['graph_qc_summary.tsv','graph_qc_provenance.tsv'] }.collect { tuple(taxid,it) }
+            })
             qc_helpers=['pangenome_qc_evidence.py','pangenome_source_audit.py','pangenome_sharing.py'].collect {
                 file("${projectDir}/py_scripts/${it}",checkIfExists:true) }
             qc_plotter=file("${projectDir}/r_scripts/pangenome_qc_extensions.R",checkIfExists:true)

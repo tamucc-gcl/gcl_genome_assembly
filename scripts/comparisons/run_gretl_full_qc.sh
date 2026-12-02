@@ -17,7 +17,7 @@ cp "${BASH_SOURCE[0]}" "$run/inputs/launcher.sh"
 cp "$source/pangenome/$taxid/pangenome_identity.tsv" "$run/inputs/"
 printf 'source\ttaxid\n%s\t%s\n' "$source" "$taxid" > "$run/inputs/source.tsv"
 printf 'path\tsha256\n' > "$run/inputs/pipeline_sha256.tsv"
-for name in nextflow.config modules/pangenome_gretl.nf py_scripts/pangenome_gretl.py r_scripts/pangenome_gretl.R scripts/comparisons/gretl_full_qc.nf; do
+for name in nextflow.config modules/pangenome_gretl.nf py_scripts/pangenome_gretl.py py_scripts/pangenome_gretl_report.py r_scripts/pangenome_gretl.R scripts/comparisons/gretl_full_qc.nf; do
     digest=$(sha256sum "$pipeline/$name" | cut -d' ' -f1)
     printf '%s\t%s\n' "$name" "$digest" >> "$run/inputs/pipeline_sha256.tsv"
 done

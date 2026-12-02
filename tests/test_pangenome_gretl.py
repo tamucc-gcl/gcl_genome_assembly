@@ -8,7 +8,8 @@ import tempfile
 import unittest
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'py_scripts'))
-from pangenome_gretl import prepare,report
+from pangenome_gretl import prepare
+from pangenome_gretl_report import report
 from test_gretl_pilot import fixture
 
 

@@ -127,6 +127,24 @@ def run(rscript,root,case,actual=None):
             v.write_text(json.dumps(dict(exact_parent_reconstruction=True,selected_actions=[dict(zip(columns,row)) for row in decision_rows])))
     if case=='reviewed':
         artifacts.append(dict(type='contamination',id='contig',path='assembly/contig/decontam/contamination_report.md'))
+    if case in ('graph_qc','graph_qc_legacy'):
+        for name,folder,images in [('gretl_report.md','qc/gretl',['gretl_groups.png','gretl_heatmap.png']),
+            ('node_degree_report.md','qc/degree',['node_degree.png']),('sharing_figures.md','figures',['growth.png']),
+            ('variability_report.md','sharing/variability',['growth_variability.png']),
+            ('comparison_report.md','comparison',['haplotype_similarity.png','haplotype_comparison.png'])]:
+            artifacts.append(dict(type='pangenome',id='1',path=f'pangenome/1/{folder}/{name}',
+                content='\n'.join(f'[Figure]({image})' for image in images)))
+        artifacts[-3]['content']+='\n[Partition](sharing_partition.png)\n[Model](growth_model.png)'
+        source='assembly\tsequence\tsource_bp\tclip_retained_path_bp\tretained_path_fraction\tretention_review\tgaf_query_covered_bp\tfull_W_coordinate_span_bp\n'
+        source+='sample_hap1\tchr1_1\t1000\t500\t0.5\tyes\t750\t900\n'
+        if case=='graph_qc':
+            source+='sample_hap1\tunplaced_1\t200\t150\t0.75\tno\t\t\n'
+            source+='sample_hap2\tchr1_1\t2000\t1500\t0.75\tno\t\t\n'
+        artifacts.extend([
+            dict(type='graph_review_rows',id='1',path='pangenome/1/representation/source_sequences.tsv',content=source),
+            dict(type='graph_review_audit',id='1',path='pangenome/1/representation/source_audit.json',content=json.dumps(dict(input_sequences=3 if case=='graph_qc' else 2))),
+            dict(type='pangenome_measurements',id='1',path='pangenome/1/qc/graph_qc_summary.tsv',
+                content='taxid\tgraph_role\tmetric\tvalue\n1\tCLIP\tlength\t3000\n1\tCLIP\tcomponents\t2\n')])
     spec=dict(eligibility=str(eligibility),expected=expected,name_maps=list(map(str,names)),paintings=list(map(str,painting)),
         qc=str(qc),decisions=str(decisions),verifications=list(map(str,verifications)),artifacts=artifacts,versions=str(empty),
         run=dict(run_name='renderer_validation',nextflow='23.10.1',profile='local',top_scaffolds=20,chimera_enabled=case!='disabled'))
@@ -144,6 +162,35 @@ def run(rscript,root,case,actual=None):
     (out/'renderer.log').write_text(result.stdout)
     assert result.returncode==0,result.stdout
     text=(out/'assembly_report.md').read_text()
+    if case in ('graph_qc','graph_qc_legacy'):
+        hub=(out/'reports/main/pangenome_1.md').read_text()
+        assert '## Overview' in hub and '## Graph QC and input representation' in hub
+        assert 'Planned; not implemented' in hub and 'default off' in hub
+        assert 'not a population or fitted-model confidence interval' in hub
+        assert hub.count('![Group comparisons (Gretl)]')==2
+        assert '../../pangenome/1/qc/gretl/gretl_groups.png' in hub
+        assert '![Node-degree distribution]' in hub and '![Sharing and growth figures]' in hub
+        assert hub.index('## Pangenome composition')<hub.index('![Haplotype similarity and comparisons]')
+        assert 'Source-representation review entries' in hub and 'sample_hap1' in hub
+        assert 'not one selected haplotype' in hub
+        visible=re.sub(r'<details>.*?</details>','',hub,flags=re.S)
+        assert 'gretl_heatmap.png' not in visible and 'haplotype_similarity.png' not in visible
+        assert 'growth_model.png' not in visible and 'growth.png' not in visible
+        assert 'sharing_partition.png' in visible and 'haplotype_comparison.png' in visible
+        accounting=out/'reports/main/pangenome_accounting_1.tsv'
+        if case=='graph_qc':
+            assert 'counting each visit' in hub
+            accounting_rows=list(csv.DictReader(accounting.open(),delimiter='\t'))
+            assert len(accounting_rows)==2
+            assert float(accounting_rows[0]['input_bp'])==1200 and float(accounting_rows[0]['gaf_covered_bp'])==750
+            assert float(accounting_rows[0]['gaf_assessed_source_bp'])==1000
+            assert float(accounting_rows[0]['full_w_span_bp'])==900 and int(accounting_rows[0]['full_w_measured_sequences'])==1
+            assert int(accounting_rows[0]['source_sequences'])==2
+            assert accounting_rows[1]['full_w_span_bp']=='NA' and int(accounting_rows[1]['full_w_measured_sequences'])==0
+            assert accounting_rows[1]['gaf_covered_bp']=='NA' and float(accounting_rows[1]['gaf_assessed_source_bp'])==0
+        else:
+            assert 'Complete source-accounting rows are unavailable' in hub
+            assert not accounting.exists()
     if case=='reviewed':
         assert '[contig contamination report](assembly/contig/decontam/contamination_report.md)' in text
         assert 'FCS actions and optional post-FCS BlobTools evidence' in text
@@ -271,5 +318,5 @@ def run(rscript,root,case,actual=None):
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('rscript');p.add_argument('--actual-root',type=Path)
     a=p.parse_args();root=Path(__file__).resolve().parents[1]/'comparisons/main-report-validation'
-    for case in ['reviewed','first_pass','deferred','wrong_fingerprint','manual_additions','no_recovery','primary','unplaced','missing_combined','missing_outputs','disabled']:run(a.rscript,root,case)
+    for case in ['graph_qc','graph_qc_legacy','reviewed','first_pass','deferred','wrong_fingerprint','manual_additions','no_recovery','primary','unplaced','missing_combined','missing_outputs','disabled']:run(a.rscript,root,case)
     if a.actual_root:run(a.rscript,root,'accepted_run',a.actual_root.resolve())

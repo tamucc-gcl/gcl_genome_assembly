@@ -42,15 +42,28 @@ identity rewrites are retained. The large GFA views stay in Nextflow work/cache,
 not published reports. No regional selection or heuristic filtering is used.
 
 Results publish under `pangenome/<taxid>/qc/gretl/`. `gretl_report.md` and the R
-heatmap are included in the ordinary graph report alongside existing QC. Heatmap
+figures are included in the ordinary graph report alongside existing QC. Heatmap
 fields are traversed bp, within-group distinct bp, node traversals,
-distinct/traversed fraction and reverse-oriented bp fraction. Count/length
-columns scale to the maximum in each biological grouping; fractions retain
-their native 0-1 scale. Original values and scaling are explicit in TSV. Reverse
+distinct/traversed fraction and reverse-oriented bp fraction. The revised main
+figure shows labelled actual-unit comparisons for distinct graph sequence,
+repeated traversal and reverse orientation. Heatmap colours show deviations from
+the mean in sample standard deviations, separately within each metric/grouping;
+constant columns are neutral. Every cell also prints its actual value. Colour
+can emphasize small differences and is not an effect size or quality threshold.
+The accepted native values and original max-scaled table remain unchanged;
+`display_values.tsv` records the new rendering values. Reverse
 orientation is not an inversion call; individual redundancy includes expected
 sharing between its included haplotypes. No clustering or composite quality
 score is supplied. Known Gretl 0.1.1 denominator/label issues remain raw and
 explicit rather than being silently corrected or plotted as validated values.
+
+Report generation now uses the separate `py_scripts/pangenome_gretl_report.py`
+consumer. The graph-preparation/native-statistics helper is unchanged, so a
+presentation revision need not change those evidence-producing tasks. The
+combined species report embeds images explicitly linked by the enabled reports,
+including older cached figures, and explains source retention, topology, group
+comparisons, sharing and the absence of independent read-to-graph validation.
+The old standalone helper's report command remains available for compatibility.
 
 Dependencies are pinned: ODGI 0.9.4, Python 3.11/numpy 1.26.4 for input
 preparation; Gretl 0.1.1 build hc1c3326_2; R 4.3.3, ggplot2 3.5.2 and readr

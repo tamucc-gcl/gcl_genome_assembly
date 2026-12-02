@@ -28,9 +28,135 @@ report_label <- function(paths) {
         regional_report.md='Chromosome-level sharing',regional_figures.md='Chromosome sharing figures',
         sharing_report.md='Core and accessory sequence sharing',sharing_figures.md='Sharing and growth figures',
         variant_report.md='Variant export audit',pangenome_input_report.md='Graph inputs and eligibility',
-        pangenome_build_report.md='Graph construction',pangenome_report.md='Graph summary')
+        pangenome_build_report.md='Graph construction',pangenome_report.md='Graph summary',
+        graph_qc_report.md='Graph structure and MultiQC',gretl_report.md='Group comparisons (Gretl)',
+        node_degree_report.md='Node-degree distribution',graph_evidence_report.md='Carrier depth and retained graph scope',
+        variability_report.md='Observed-cohort growth variability',growth_model_report.md='Descriptive accumulation model')
     result <- unname(labels[basename(paths)])
     ifelse(is.na(result),basename(paths),result)
+}
+graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=NULL) {
+    target <- function(name) {
+        match <- rows$path[basename(rows$path)==name]
+        if(length(match)) link(report_label(match[[1]]),paste0('../../',match[[1]])) else 'Not available in this run'
+    }
+    available <- function(name) name %in% basename(rows$path)
+    figures <- function(name,select=NULL,exclude=character()) {
+        selected <- rows[basename(rows$path)==name,]
+        if(!nrow(selected) || !'content' %in% names(selected)) return(character())
+        text <- selected$content[[1]]
+        if(is.na(text) || !nzchar(text)) return(character())
+        matches <- str_match_all(text,'!?\\[[^\\]]*\\]\\(([^)]+\\.png)\\)')[[1]]
+        if(!nrow(matches)) return(character())
+        urls <- unique(matches[,2])
+        urls <- urls[!str_detect(urls,'^(?:[A-Za-z][A-Za-z0-9+.-]*:|/)')]
+        if(!is.null(select)) urls <- urls[basename(urls) %in% select]
+        urls <- urls[!basename(urls) %in% exclude]
+        unlist(lapply(urls,function(url) c(paste0('![',report_label(selected$path[[1]]),'](../../',dirname(selected$path[[1]]),'/',url,')'),'')),use.names=FALSE)
+    }
+    details <- function(title,body) if(length(body)) c(paste0('<details><summary>',title,'</summary>'),'',body,'','</details>','') else character()
+    data_table <- function(name) {
+        x <- measurements |> filter(basename(path)==name)
+        if(nrow(x)) read_tsv(I(x$content[[1]]),show_col_types=FALSE) else tibble()
+    }
+    stats <- data_table('graph_qc_summary.tsv')
+    metric <- function(name) {
+        if(!nrow(stats)) return('Unavailable')
+        values <- as.numeric(stats$value[stats$metric==name])
+        if(length(values)!=1 || !is.finite(values)) return('Unavailable')
+        if(name=='length') sprintf('%.1f',values/1e6) else format(values,big.mark=',',scientific=FALSE,trim=TRUE)
+    }
+    prov <- data_table('graph_qc_provenance.tsv')
+    status <- tibble(Analysis=c('Source representation','Intrinsic graph structure','Group comparisons (Gretl)',
+        'Relationships (PCoA/tree)','Sharing and accumulation',
+        'Component / chromosome correspondence','Read-to-graph consistency','Interpreted structural variation',
+        'Private/accessory support','Pangrowth'),
+        Status=c(if(!nrow(sources)) 'Unavailable' else if(nrow(flagged)) paste(nrow(flagged),'review entries') else 'Completed; no review entries',
+            if(available('graph_qc_report.md')) 'Completed; descriptive metrics' else 'Unavailable',
+            if(available('gretl_report.md')) 'Completed' else if(isFALSE(spec$run$gretl_enabled)) 'Disabled' else 'Unavailable',
+            if(available('comparison_report.md')) 'Completed' else if(isFALSE(spec$run$relationships_enabled)) 'Disabled' else 'Unavailable',
+            if(available('sharing_figures.md')) 'Completed' else if(isFALSE(spec$run$sharing_enabled)) 'Disabled' else 'Unavailable',
+            rep('Planned; not implemented',4),'Optional; production integration planned (default off)'))
+    result <- c('## Overview','',
+        md_table(tibble(Individuals=n_distinct(members$sample),Assemblies=nrow(members),
+            `Graph scope`='CLIP',`Graph sequence (Mb)`=metric('length'),Components=metric('components'))),'',
+        details('Contributing haplotypes by individual',md_table(members |> group_by(sample) |>
+            summarise(Haplotypes=paste(sort(haplotype),collapse=', '),.groups='drop') |> rename(Individual=sample))),
+        md_table(status),'',
+        '[QC and input representation](#graph-qc-and-input-representation) · [Composition, relationships and variation](#pangenome-composition-relationships-and-variation)','',
+        'Completed denotes an available calculation, not biological validation. Planned analyses have no results in this run.','',
+        '## Graph QC and input representation','','### Assembly-to-graph accounting','')
+    complete_source <- !is.null(audit$input_sequences) && nrow(sources)==audit$input_sequences
+    required <- c('assembly','sequence','source_bp','clip_retained_path_bp')
+    if(complete_source && all(required %in% names(sources))) {
+        if(anyDuplicated(sources[c('assembly','sequence')])) stop('Duplicate source-accounting identity')
+        for(name in c('full_W_coordinate_span_bp','gaf_query_covered_bp','paf_query_covered_bp'))
+            if(!name %in% names(sources)) sources[[name]] <- NA_real_
+        sources <- sources |> mutate(across(all_of(c('source_bp','clip_retained_path_bp','full_W_coordinate_span_bp',
+            'gaf_query_covered_bp','paf_query_covered_bp')),as.numeric))
+        complete_sum <- function(x) if(anyNA(x)) NA_real_ else sum(x)
+        accounting <- sources |> group_by(assembly) |> summarise(input_bp=sum(source_bp),clip_path_bp=complete_sum(clip_retained_path_bp),
+            full_w_span_bp=if(all(is.na(full_W_coordinate_span_bp))) NA_real_ else sum(full_W_coordinate_span_bp,na.rm=TRUE),
+            full_w_measured_sequences=sum(!is.na(full_W_coordinate_span_bp)),source_sequences=n(),
+            gaf_covered_bp=if(all(is.na(gaf_query_covered_bp))) NA_real_ else sum(gaf_query_covered_bp,na.rm=TRUE),
+            gaf_assessed_source_bp=sum(source_bp[!is.na(gaf_query_covered_bp)]),
+            paf_covered_bp=if(all(is.na(paf_query_covered_bp))) NA_real_ else sum(paf_query_covered_bp,na.rm=TRUE),
+            paf_assessed_source_bp=sum(source_bp[!is.na(paf_query_covered_bp)]),.groups='drop')
+        filename <- paste0('pangenome_accounting_',taxid,'.tsv')
+        write_tsv(accounting,file.path(out,filename))
+        result <- c(result,md_table(accounting |> transmute(Assembly=assembly,`Input (Mb)`=sprintf('%.1f',input_bp/1e6),
+            `CLIP path traversal (Mb)`=if_else(is.na(clip_path_bp),NA_character_,sprintf('%.1f',clip_path_bp/1e6)))),'',
+            'CLIP is the retained biological graph after clipping. CLIP path traversal bp sums the lengths of graph nodes visited by an assembly\'s retained paths, counting each visit. Shared or repeated nodes can therefore contribute more than once. It measures sequence spelled by those paths, not distinct graph size or source-coordinate alignment coverage. Input bp is the length of the source assembly supplied to graph construction; subtracting these measurements does not isolate clipping loss.','',
+            details('Source-coordinate coverage and FULL coordinate spans',c(link('Accounting table and assessed denominators',filename),'',
+                'FULL is the support graph before CLIP filtering. A GFA W (walk) record can give start/end coordinates on its source sequence. Recorded FULL coordinate span is the union of those intervals per source sequence, then summed across available sequences; it is not the length traversed through graph nodes. Availability counts show how many source sequences have these coordinates. Missing W coordinates, including records represented differently, are not guessed. GAF/PAF covered bp are unions of source-query intervals on assessed sequences only; their graph targets and assessment scope remain in the source audit.',
+                '',md_table(accounting |> transmute(Assembly=assembly,`Recorded FULL coordinate span (Mb)`=if_else(is.na(full_w_span_bp),NA_character_,sprintf('%.1f',full_w_span_bp/1e6)),
+                    `Source sequences with FULL coordinates`=paste(full_w_measured_sequences,source_sequences,sep=' / '),
+                    `GAF covered / assessed input (Mb)`=if_else(is.na(gaf_covered_bp),NA_character_,sprintf('%.1f / %.1f',gaf_covered_bp/1e6,gaf_assessed_source_bp/1e6)),
+                    `PAF covered / assessed input (Mb)`=if_else(is.na(paf_covered_bp),NA_character_,sprintf('%.1f / %.1f',paf_covered_bp/1e6,paf_assessed_source_bp/1e6)))))))
+    } else result <- c(result,'Complete source-accounting rows are unavailable in this report; aggregate input/graph totals are not inferred from the review subset.','')
+    if(nrow(flagged)) result <- c(result,'**Source-representation review entries**','',
+        paste0('Filtered list: chromosome-scale paths retained in CLIP but shorter than ',
+            if(!is.null(audit$min_retained_fraction_screen)) sprintf('%.0f%%',100*audit$min_retained_fraction_screen) else 'the configured fraction',
+            ' of their input sequence length. This is not one selected haplotype or sequence per individual; every qualifying path is listed.'),'',
+        md_table(flagged |> transmute(Assembly=assembly,Sequence=sequence,
+            `Retained path / input (%)`=sprintf('%.1f',100*as.numeric(retained_path_fraction)))),'',
+        'Retained-path ratios are review screens, not measurements of missing DNA. Other source-status findings remain in the full audit.','',
+        link('All checked source sequences',paste0('../../pangenome/',taxid,'/representation/source_sequences.tsv')),'')
+    result <- c(result,target('source_report.md'),'','### Group comparisons','',
+        figures('gretl_report.md','gretl_groups.png'),
+        if(available('gretl_report.md')) 'Distinct graph bp are deduplicated within each group. Individual repeated traversal includes shared homologous sequence; graph orientation alone does not call inversions.' else character(),'',
+        target('gretl_report.md'),'',details('Additional Gretl metrics and relative heatmap',figures('gretl_report.md','gretl_heatmap.png')),
+        details('Topology, carrier depth and technical QC',c(target('graph_qc_report.md'),'',target('node_degree_report.md'),'',
+            figures('node_degree_report.md'),target('graph_evidence_report.md'),'',figures('graph_evidence_report.md'))),
+        '## Pangenome composition, relationships and variation','')
+    if(available('comparison_report.md')) result <- c(result,'### Relationships among assemblies','',
+        figures('comparison_report.md','haplotype_comparison.png'),
+        'PCoA and the descriptive tree use graph sequence-sharing distances; they are not a validated species-tree analysis.','',
+        target('comparison_report.md'),'',details('Similarity heatmap and downloadable matrices',figures('comparison_report.md','haplotype_similarity.png')))
+    if(available('sharing_figures.md')) {
+        result <- c(result,'### Sequence sharing','',figures('sharing_figures.md','sharing_partition.png'),
+            'Distinct graph bp; individual presence means represented in either included haplotype. Categories describe the observed cohort, not proven biological novelty.','',target('sharing_report.md'),'')
+        use_band <- length(figures('variability_report.md'))>0
+        result <- c(result,'### Accumulation','',if(use_band) figures('variability_report.md') else figures('sharing_figures.md','growth.png'),
+            if(use_band) 'The band describes subsets of the observed cohort, not a population or fitted-model confidence interval.' else 'Observed accumulation across the supplied biological units.','',
+            target(if(use_band) 'variability_report.md' else 'sharing_figures.md'),'')
+        result <- c(result,details('Additional sharing curves and descriptive growth fits',c(
+            figures('sharing_figures.md',exclude=c('sharing_partition.png',if(!use_band) 'growth.png' else character())),
+            target('growth_model_report.md'),'',target('sharing_figures.md'))))
+    }
+    regional <- rows |> filter(basename(path) %in% c('regional_report.md','regional_figures.md'))
+    if(nrow(regional)) result <- c(result,details('Chromosome and haplotype sharing',c(
+        'Regional chromosome unions can overlap and must not be summed as a partition.','',
+        paste0('- ',map_chr(regional$path,function(p) link(report_label(p),paste0('../../',p)))))))
+    already_linked <- c('source_report.md','gretl_report.md','graph_qc_report.md','node_degree_report.md',
+        'graph_evidence_report.md','comparison_report.md','sharing_report.md','sharing_figures.md',
+        'variability_report.md','growth_model_report.md','regional_report.md','regional_figures.md')
+    technical <- rows |> filter(!basename(path) %in% already_linked)
+    result <- c(result,details('Technical validation and provenance',c(
+        if(nrow(prov)) paste0('CLIP OG SHA-256: `',prov$sha256[[1]],'`.') else 'Graph identity unavailable in this report.','',
+        rows$note[!is.na(rows$note) & nzchar(rows$note)],'',
+        paste0('- ',map_chr(technical$path,function(p) link(report_label(p),paste0('../../',p)))))))
+    result
 }
 artifact_rows <- if(length(spec$artifacts)) bind_rows(lapply(spec$artifacts,as_tibble)) else tibble(type=character(),id=character(),path=character(),note=character())
 if(!'note' %in% names(artifact_rows)) artifact_rows$note <- ''
@@ -392,7 +518,8 @@ if(nrow(graph)>0) {
         review_notes <- rows |> filter(!is.na(note),str_detect(note,'REVIEW|FAIL|ERROR'))
         review_rows <- artifacts |> filter(type=='graph_review_rows',id==.env$taxid)
         review_audit <- artifacts |> filter(type=='graph_review_audit',id==.env$taxid)
-        flagged <- if(nrow(review_rows)>0) read_tsv(I(review_rows$content[[1]]),show_col_types=FALSE) else tibble()
+        sources <- if(nrow(review_rows)>0) read_tsv(I(review_rows$content[[1]]),show_col_types=FALSE) else tibble()
+        flagged <- sources
         if(nrow(flagged)>0) {
             flagged <- flagged |> filter(retention_review=='yes')
             cutoff <- if(nrow(review_audit)>0) fromJSON(review_audit$content[[1]])$min_retained_fraction_screen else NULL
@@ -436,18 +563,10 @@ if(nrow(graph)>0) {
         # A single entry point retains every enabled biological and technical report.
         hub <- c(paste0('# Pangenome report · ',species_label(taxid)),'',
             paste0('Reference: **',ref_name,'**. See the linked analyses for their measurement definitions and limitations.'),'')
-        if(nrow(sharing)>0) hub <- c(hub,'## Sharing across individuals','',
-            md_table(sharing |> transmute(`Category`=as.character(class),`Found in`=frequency,
-                `Distinct graph sequence (Mb)`=sprintf('%.1f',bp/1e6),
-                `Graph sequence (%)`=sprintf('%.1f',percent_represented_graph_bp))),'',
-            'An individual carries sequence when it is represented in either included haplotype. These categories describe graph sequence, not proven biological novelty. Apparent absence can reflect assembly quality or graph representation. Chromosome-level unions may overlap and must not be summed.','')
-        biological <- basename(rows$path) %in% c('sharing_report.md','sharing_figures.md','regional_report.md','regional_figures.md','comparison_report.md')
-        for(section in c('Biological results','Technical validation and provenance')) {
-            selected <- rows[if(section=='Biological results') biological else !biological,]
-            if(nrow(selected)>0) hub <- c(hub,paste0('## ',section),'',
-                if(section!='Biological results') rows$note[!is.na(rows$note) & rows$note!=''] else character(),'',
-                paste0('- ',map_chr(selected$path,function(p) link(report_label(p),paste0('../../',p)))),'')
-        }
+        measurements <- artifacts |> filter(type=='pangenome_measurements',id==.env$taxid)
+        members <- assemblies |> filter(taxid==.env$taxid,graph_member)
+        audit <- if(nrow(review_audit)) fromJSON(review_audit$content[[1]]) else NULL
+        hub <- c(hub,graph_qc_hub(rows,flagged,sources,measurements,members,taxid,audit))
         hub_name <- paste0('pangenome_',taxid,'.md')
         writeLines(hub,file.path(out,hub_name))
         md <- c(md,link('Complete pangenome report: biological results and technical validation',paste0('reports/main/',hub_name)),'')
@@ -543,7 +662,7 @@ index <- c('# Evidence and detailed reports','',
 themes <- list('Assembly quality'=c('interactive_qc','snail','stage_qc'),
     'Chromosome structure and comparisons'=c('dotplot','ribbon','contact_map','telomere_extension','chimera_registry'),
     'Organelle assemblies'=c('organelle','organelle_annotation','annotation_counts','annotation_loci','organelle_stats','organelle_recovery'),
-    'Pangenome'=c('pangenome','pangenome_summary','graph_review_rows','graph_review_audit'),
+    'Pangenome'=c('pangenome','pangenome_summary','pangenome_measurements','graph_review_rows','graph_review_audit'),
     'Demographic history'=c('psmc','psmc_summary'),
     'Methods and provenance'=c('provenance'),'Additional reports'=c('assembly_details'))
 themes[['Additional reports']] <- c(themes[['Additional reports']],setdiff(unique(artifacts$type),unlist(themes)))
