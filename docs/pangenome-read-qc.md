@@ -88,8 +88,8 @@ The handoff checks graph identity, count, seed, individuals, native versions and
 presets, original sampled FASTQs, source fingerprints and compressed GAF hashes.
 It fails on mismatch rather than silently using incompatible alignments.
 
-For the pending full-size integration acceptance, sync the pipeline and run from
-the CREST project root:
+The following launcher reproduces the full-size integration acceptance (already
+passed on 2026-12-03; do not rerun merely to reconfirm). Run from the CREST project root:
 
 ```bash
 mkdir -p comparisons/read-qc-integration-01
@@ -110,8 +110,8 @@ and one report. No native indexing, graph export or read remapping is expected
 with a valid complete handoff. New work is checksum validation, same-GBZ reference
 annotation, operation-aware summaries and R presentation. Index/GAF import tasks
 request one CPU / 4 GB; reference annotation requests one CPU / 24 GB and retains
-its numeric arrays in the Nextflow work directory. Full-size annotation runtime
-and memory are still to be measured. Indexes stay on shared storage; no new local
+its numeric arrays in the Nextflow work directory. The accepted full-size annotation
+took 2 min 12 s and 2.4 GB peak RSS. Indexes stay on shared storage; no new local
 scratch database copy or exclusive-node allocation is introduced.
 
 The launcher performs an immediate unchanged `-resume`, checks cached task states,
@@ -149,6 +149,10 @@ reconciles with the earlier independent audit of all 100,000 mapper/read pairs
 in the real pilot. Main report collection/publication routing and renderer cases
 include the new report and Partial status; graph-disabled/empty cohorts close cleanly.
 
-**Full-size reference annotation, the CREST cached integration run and final
-combined production report acceptance remain pending.** This is distinct from
-the completed mapper selection and accepted full-graph mapper execution.
+**Full-size reference annotation and CREST cached integration passed** in
+[read-qc-integration-01](../planning_docs/read-qc-integration-01-assessment.md):
+19 successful tasks, all 19 cached on immediate resume, unchanged pilot GAFs,
+independently reconciled per-read accounting/counts and 33 valid report links.
+Both real figures were visually checked. No further read-QC test run is needed
+now. Final combined production invocation/main-report publication acceptance
+remains pending with the other graph extensions.

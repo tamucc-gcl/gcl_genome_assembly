@@ -1,0 +1,53 @@
+"""Focused boundary/provenance checks independent of native search sensitivity."""
+import argparse,csv,gzip,hashlib,importlib.util,json,sys,tempfile,unittest
+from pathlib import Path
+REPO=Path(__file__).resolve().parents[1]
+sys.path.insert(0,str(REPO/'py_scripts'))
+from pangenome_private_candidates import table,prepare
+from pangenome_private_evidence import assembly,kmers,query_kmers
+spec=importlib.util.spec_from_file_location('private_prepare',REPO/'scripts/comparisons/prepare_private_evidence_pilot.py')
+preflight=importlib.util.module_from_spec(spec);spec.loader.exec_module(preflight)
+
+
+class EvidenceChecks(unittest.TestCase):
+    def test_edit_operations_unions_and_unavailable(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);(root/'q.fa').write_text('>q\nACGTACGTAC\n>n\nNNNNNNNNNN\n')
+            table(root/'regions.tsv',[dict(region_id=n,assembly='A1',individual='A',category='haplotype_private',control_for='') for n in ('q','n')],['region_id','assembly','individual','category','control_for'])
+            # Reverse record: 3=,1X,2I,2=,1D consumes 8 query bp, 7 target bp,
+            # 9 columns, 5 matches; second record overlaps the query.
+            (root/'a.paf').write_text('q\t10\t1\t9\t-\tt\t100\t10\t17\t5\t9\t255\tcg:Z:3=1X2I2=1D\nq\t10\t0\t4\t+\tt\t100\t20\t24\t4\t4\t20\tcg:Z:4=\n')
+            assembly(root/'a.paf',root/'q.fa',root/'regions.tsv',dict(id='B1',sample='B'),root)
+            data=preflight.rows(root/'assembly_evidence.tsv');q,n=data
+            self.assertEqual(q['relation'],'other_individual');self.assertEqual(q['max_available_mapq'],'20')
+            self.assertEqual(float(q['matching_query_fraction']),.7);self.assertEqual(float(q['paired_query_fraction']),.8)
+            self.assertEqual(n['search_status'],'no_alignment_reported');self.assertEqual(n['best_record_identity'],'')
+            (root/'stats.txt').write_text('Number of 3-mers that are:\n');(root/'counts.txt').write_text('ACG\t7\nGTA\t2\n')
+            kmers(root/'counts.txt',root/'q.fa',root/'regions.tsv','A',3,root/'stats.txt',root)
+            data=preflight.rows(root/'read_kmer_evidence.tsv');self.assertEqual(data[1]['status'],'no_valid_query_kmers');self.assertEqual(data[1]['fraction_observed'],'')
+            with self.assertRaises(ValueError):kmers(root/'counts.txt',root/'q.fa',root/'regions.tsv','A',4,root/'stats.txt',root)
+
+    def test_full_read_provenance_and_stable_configuration(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);source=root/'production';graph=source/'pangenome/1';graph.mkdir(parents=True)
+            (graph/'sharing').mkdir();(graph/'1.gfa').write_text('H\tVN:Z:1.1\n')
+            for unit in ('haplotype','individual'):(graph/'sharing'/(unit+'.hist.tsv')).write_text('count\tbp\n0\t0\n1\t4\n')
+            target=root/'A1.fa';target.write_text('>a\nACGT\n')
+            table(graph/'pangenome_manifest.tsv',[dict(role='biological_gfa',graph='clip',file='1.gfa')],['role','graph','file'])
+            table(graph/'pangenome_identity.tsv',[dict(id='A1',sample='A',fasta=str(target),sha256=preflight.sha(target),bases=4)],['id','sample','fasta','sha256','bases'])
+            reads=source/'fastq/hifi';reads.mkdir(parents=True)
+            with gzip.open(reads/'A.fastq.gz','wt') as f:f.write('@r\nACGT\n+\nIIII\n')
+            task=root/'work/ab/cdef00';task.mkdir(parents=True);db=task/'A.meryl';db.mkdir();(db/'merylIndex').write_bytes(b'native-index-fixture')
+            (task/'A.fastq.gz').symlink_to(reads/'A.fastq.gz')
+            command=task/'.command.sh';command.write_text('meryl count k=21 threads=4 memory=8 A.fastq.gz output A.meryl\n')
+            (source/'pipeline').mkdir();table(source/'pipeline/pipeline_trace.txt',[dict(name='BUILD_MERYL_DB (A)',status='CACHED',exit='0',hash='ab/cdef')],['name','status','exit','hash'])
+            args=argparse.Namespace(project=root,source=source,taxid='1',focal='A',trace=None,out=root/'out',k=21,window=1000,quota=2,seed='test')
+            preflight.prepare(args);manifest=args.out/'private_inputs.json';self.assertEqual(json.loads(manifest.read_text())['reads'][0]['status'],'available')
+            stamp=manifest.stat().st_mtime_ns;preflight.prepare(args);self.assertEqual(manifest.stat().st_mtime_ns,stamp)
+            command.write_text('meryl count forward k=21 A.fastq.gz output A.meryl\n')
+            preflight.prepare(args);self.assertEqual(json.loads(manifest.read_text())['reads'][0]['status'],'not_assessed')
+            target.write_text('>changed\nTGCA\n')
+            with self.assertRaises(ValueError):preflight.prepare(args)
+
+
+if __name__=='__main__':unittest.main()

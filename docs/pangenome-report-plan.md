@@ -28,8 +28,9 @@ is built and full-graph native execution/raw-GAF reconciliation passed
 Giraffe for routine sampled HiFi QC, with GraphAligner explicitly optional.
 The [production read-QC branch](pangenome-read-qc.md) now implements operation-aware
 reporting and reference-chromosome footprints from the exact GBZ. Native local
-consumer/import/cache tests pass; full-size annotation and combined production
-publication acceptance remain pending. Interpreted-SV and private-support
+consumer/import/cache tests and [full-size CREST acceptance](../planning_docs/read-qc-integration-01-assessment.md)
+pass (19 tasks; all cached on resume). Combined production publication acceptance
+remains pending. Interpreted-SV and private-support
 analyses remain planned; their status entries do not claim working consumers. Pangrowth production
 integration also remains planned and default-off.
 
@@ -66,7 +67,7 @@ leaving large empty sections. Do not publish broken links to anticipated outputs
 | Component/chromosome correspondence | Matrix of chromosome-labelled path membership across components, with component sizes; unplaced/composite labels explicit | Path/component membership and chromosome attribution tables; supported exceptions with links | Full-size native acceptance passed; integrated, combined publication gate pending |
 | Gretl group comparisons | Labelled actual-unit comparisons within haplotypes and within individuals | Relative heatmap, additional metrics, native values and validation | Native consumer accepted; revised rendering locally checked |
 | Intrinsic graph structure | Compact size/connectivity summaries | Degree distribution with readable axis, component/cycle observations, retained FULL/CLIP accounting, composition and available ordering metrics; MultiQC HTML/data | Much implemented/accepted; remaining topology scope and combined production acceptance open |
-| Read-to-graph consistency | Operation-aware sampled-query accounting and linked reference-chromosome footprints | Source/sampling fingerprints, native alignments, per-read metrics, explicit skips, shared indexes and resource/reuse records | Default Giraffe production branch locally native/import/cache tested; GraphAligner optional. Full-size reference annotation and combined production acceptance pending |
+| Read-to-graph consistency | Operation-aware sampled-query accounting and linked reference-chromosome footprints | Source/sampling fingerprints, native alignments, per-read metrics, explicit skips, shared indexes and resource/reuse records | Default Giraffe branch passed full-size native/import/cache acceptance; GraphAligner optional. Combined production publication acceptance pending |
 
 Component counts alone do not establish component/chromosome correspondence.
 Chromosome-labelled paths spanning components and components containing several
@@ -155,8 +156,9 @@ Add this subsection only when the explicitly enabled analysis runs:
 
 This extends the sharing categories with support evidence; it should not repeat
 the whole-cohort composition figures or silently relabel every cloud region
-validated private sequence. The legacy prototype still needs repair/replacement,
-known-answer controls and a bounded pilot before this section is a working feature.
+validated private sequence. The replacement [bounded evidence pilot](pangenome-private-evidence.md)
+now passes native known-answer and cache tests. Full-size CREST timing/evidence
+acceptance and subsequent production wiring remain pending; the older automatic-verdict prototype stays uncalled.
 
 ## Presentation and implementation rules
 
@@ -187,8 +189,9 @@ Gene/repeat annotation and new-sample graph genotyping are outside this work.
    PCoA/tree in the non-QC section; validate local real-evidence previews.
 2. Add and validate component/chromosome correspondence and the planned bounded
    mapper comparison; populate their QC outputs from the accepted methods.
-3. Complete the agreed Swave/SV evaluation, then private/accessory support pilot,
-   integrating each accepted output into its designated result subsection.
+3. Per the updated user instruction, complete private/accessory evidence first,
+   then the Swave/SV evaluation. Revisit the overall report and make final changes
+   after both components are complete.
 4. Add optional Pangrowth to ordinary production invocation when implementing its
    accepted optional integration; preserve its independence from default QC.
 5. Bundle compatible changes in combined production publication/resume acceptance,

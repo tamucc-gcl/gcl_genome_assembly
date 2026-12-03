@@ -1,6 +1,6 @@
 # Canonical pipeline rework checklist
 
-Updated 2026-12-03 (component acceptance and bounded mapper pilot). This is the current 13-category checklist; older checkpoint
+Updated 2026-12-03 (read-QC acceptance and bounded private/accessory pilot). This is the current 13-category checklist; older checkpoint
 narratives are acceptance evidence, not current instructions to repeat investigations.
 The supported core is defined by [interface 1.0](../docs/core-interface.md).
 
@@ -15,8 +15,8 @@ The supported core is defined by [interface 1.0](../docs/core-interface.md).
 | 7. Operational cleanup | Accepted | [Combined integration](core-integration-02-assessment.md); ordinary Nextflow cache handling and exact YaHS replay |
 | 8. PSMC | Accepted | Five individuals, 55 verified fits, core integration and read-support audits passed. Auto routes paired haplotypes to Dipcall and a sole assembly from a diploid individual to HiFi. Method-history disagreement is a deferred open question, not an implementation blocker; [assessment and decision](psmc-methods-and-cohort-acceptance-2026-11-09.md) |
 | 9. Contamination screening / evidence | Accepted in production | Production v5 phase 2: ten final assemblies have no actionable FCS findings; four approved chimera cuts verified and two joins retained; all 214 report-completeness checks satisfied. Published report validation passed on CREST with 1,018 links after allowing legitimate empty GX removed-sequence FASTAs. Outputs restored under assembly/<stage>/decontam. Heuristic sampling retired; full BlobTools branch retained optional, full-database acceptance deferred. See [current scope and acceptance](../docs/contamination.md) |
-| 10. Graph QC | ODGI/Panacus extensions and full-CLIP Gretl native consumers accepted; production report/resume gate pending | Gretl controller 1580359: four successful tasks, matching graph/group counts and 75 heatmap values; [Gretl acceptance](gretl-full-qc-01-assessment.md). Earlier [ODGI/Panacus acceptance](graph-qc-extensions-02-assessment.md) retained. Remaining topology scope, combined production validation and later mapper comparison stay open |
-| 11. Private/accessory evidence | Planned | Distinguish individual/haplotype privacy, missing representation and detection power |
+| 10. Graph QC | ODGI/Panacus, full-CLIP Gretl, components and sampled read-QC consumers accepted; combined production report/resume gate pending | [Gretl acceptance](gretl-full-qc-01-assessment.md), [ODGI/Panacus acceptance](graph-qc-extensions-02-assessment.md), [components](component-chromosome-01-assessment.md), [full-size Giraffe read QC](read-qc-integration-01-assessment.md). Mapper selection is complete; combined production validation remains open |
+| 11. Private/accessory evidence | Native known-answer pilot and cache tests pass; CREST acceptance pending | [Bounded pilot](../docs/pangenome-private-evidence.md): distinct carrier bins reconciled to Panacus; full-assembly recovery, existing full-read canonical k-mer evidence, core controls and explicit availability; no novelty verdicts |
 | 12. Graph SV interpretation / supplementary SyRI | Planned | Known-answer method validation and bounded pilot; active SyRI route remains a pilot |
 | 13. Additional graph products / presentation | Native fits and conditional subset variability accepted; production integration pending | Both groupings' fits reproduce. All 1,023/31 nonempty subsets independently recalculated; exact Panacus reconciliation; native ODGI heaps known-example check passed. No population or fitted-parameter confidence interval claimed; [agreed scope](pangenome-qc-growth-followup.md) |
 
@@ -28,7 +28,8 @@ assessment and read-consistency QC; tree/PCoA, sharing/growth, optional Pangrowt
 validated SV/rearrangement summaries and private/accessory support belong in
 non-QC results. Keep prototype-only products conditional and avoid generated
 project-specific interpretation. This changes presentation contracts, not the
-accepted evidence or the agreed mapper → Swave → private/accessory evaluation order.
+accepted evidence. The 2026-12-03 user update changes the remaining order to
+private/accessory → Swave/SV → final report review.
 The shorter layout is implemented and locally checked with real evidence and a
 six-task production-collector fixture/resume. Next build the component/chromosome
 assessment, then the bounded mapper pilot; combine production-sized report
@@ -103,15 +104,22 @@ not proof that an optional analysis is integrated or validated.
    corrected metrics, exact-GBZ reference-path chromosome footprints and explicit
    pilot import. Both native routes, unsupported/species isolation, source-mismatch
    refusal, R figures, actual main collector and unchanged resume are locally checked.
-   Full-size reference annotation/import acceptance and the final combined production
-   report gate remain pending; physical reference-coordinate projection/read depth
-   and private-region absence support are not claimed.
-5. **Swave testing.** Begin with known-answer rearrangements and then bounded
-   real regions from existing graph exports, supplemented by the retained SyRI
-   pilot. Establish supported event classes and missingness before cohort runs.
-6. **Private/accessory evidence.** Reuse accepted memberships and compatible
+   [Full-size reference annotation/import acceptance](read-qc-integration-01-assessment.md)
+   now passes: controller 1581570, 19 tasks, zero failures/retries, all 19 cached on
+   resume, unchanged pilot GAFs, independently reconciled read accounting/counts
+   and 33 valid report links. Annotation took 2 min 12 s / 2.4 GB peak RSS.
+   Close this consumer gate; no further read-QC run is needed now. Per the user's
+   updated order, continue with private/accessory evidence, then Swave/SV. The final combined production report gate remains pending;
+   physical reference-coordinate projection/read depth and private-region absence
+   support are not claimed.
+5. **Private/accessory evidence.** Reuse accepted memberships and compatible
    read evidence, distinguishing haplotype-private from individual-private,
    clipping, repeat ambiguity and limited detection power.
+6. **Swave testing.** Begin with known-answer rearrangements and then bounded
+   real regions from existing graph exports, supplemented by the retained SyRI
+   pilot. Establish supported event classes and missingness before cohort runs.
+   User update: complete private/accessory first, Swave/SV second, then revisit
+   the combined report and make final presentation changes.
 7. **Combined native acceptance.** Integrate each accepted pilot into normal
    main.nf and the existing reports as it is built. Bundle compatible extensions
    into one cohort run, followed by a short resume/cache check. Check biological

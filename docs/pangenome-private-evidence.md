@@ -1,0 +1,52 @@
+# Private/accessory evidence pilot
+
+Delivery order: private/accessory evidence, then Swave/SV pilot, then final combined report review. This bounded pilot does not enable the old private-evidence prototype in production.
+
+The accepted Panacus membership counts describe graph sharing, not validated biological novelty. This pilot measures whether graph-private/accessory windows are recovered in full cohort assemblies and supported by constituent k-mers in full individual HiFi reads. It applies no novelty, repeat or removal verdicts. No gene presence/absence analysis is implied.
+
+## Bounded selection
+
+Use the audited biological **CLIP** GFA, explicit assembly/individual identity ledger and accepted Panacus bp histograms. Reconcile all haplotype/individual histogram bins before selecting anything. Carriers are distinct assemblies/individuals, regardless of repeated path visits or orientation. Sparse node IDs are supported without max-ID arrays. Current pilot limit: 64 observed haplotypes.
+
+For the explicit focal individual, select at most **50 windows per assembly per candidate class**, using reproducible seeded hash ranks:
+
+| Class | Graph membership |
+|---|---|
+| Haplotype-private | One observed haplotype carrier |
+| Individual-private across multiple haplotypes | Multiple haplotype carriers, all from one individual |
+| Shared accessory | More than one, fewer than all observed individual carriers |
+| Core control | All observed individuals represented; both haplotypes not required |
+
+Each window is 1,000 bp from a nonoverlapping grid within a maximal run of one class. Short runs and leftover run ends are unassessed. The quota/window length constrain pilot cost and are not biological cutoffs. One-to-one controls require the same assembly, source sequence and length; missing controls remain explicit. With two focal haplotypes, there are at most 300 candidate windows plus 300 controls. Selected path occurrences and distinct graph bp have different denominators.
+
+Coordinates are 0-based half-open traversal offsets within an exact GFA path record, **not original assembly FASTA coordinates**. Preserve the path name, record hash, orientation-correct query DNA and sequence hash. FULL-only/clipped-out sequence is not sampled. Observed haplotype availability is recorded; a single observed haplotype cannot establish diploid absence.
+
+## Native evidence
+
+- Minimap2 **2.31**, separately against every audited full assembly, including the source and sister haplotype. `asm20 -c --eqx --secondary=yes -N 50`; single-part index per target. Exact =/X/I/D operations give paired/matching query-base unions within each target, best single-record matching fraction/identity and available MAPQ. No reported alignment is not proof of absence; low-complexity self windows can also be unreported. Union matching can combine loci. Full native PAFs and logs are retained. [Minimap2 manual](https://lh3.github.io/minimap2/minimap2.html).
+- Meryl **1.4.2**, canonical query k-mers, default k=21. Reuse successful retained `BUILD_MERYL_DB` tasks only when their raw canonical count command, k, index and full current individual HiFi read source can be verified. An unavailable/incompatible database is **not assessed**; no expensive full-read counting is started automatically. Stream `intersect READ_DB QUERY_DB` and print the small intersection, retaining counts from the first/read input. Native packed-base strand ordering is normalized for comparison, without changing counts. [Meryl reference](https://github.com/marbl/meryl/blob/master/documentation/source/reference.rst).
+- Per window/read individual: valid ACGT positions, distinct canonical mers, fraction detected and zero-inclusive read multiplicity summaries. N-containing positions do not enter the denominator. Constituent k-mers are unphased and do not establish locus identity or adjacency; repeats can produce cross-individual support. Core controls expose non-detection sensitivity. No ad hoc single-copy normalization or control-percentile verdicts.
+
+Evidence generation is separate from the R/ggplot2 presentation. Plot dependencies are pinned (R4.3.3, ggplot2 3.5.2, readr2.1.5); tasks do not install packages dynamically. Tables retain every window/target comparison, including unreported alignments. Plot faceting separates self, sister haplotype and other-individual evidence.
+
+## CREST run
+
+Sync the pipeline repository first. From the project root:
+
+```bash
+mkdir -p comparisons/private-evidence-pilot-01
+sbatch --parsable --partition=normal --job-name=private_pilot \
+    --time=2-00:00:00 --nodes=1 --cpus-per-task=1 \
+    --output=comparisons/private-evidence-pilot-01/slurm-%j.out \
+    gcl_genome_assembly/scripts/comparisons/run_private_evidence_pilot.sh \
+    "$PWD" "$PWD/genome_assembly" 373251 Sde-CTlk_104 \
+    "$PWD/comparisons/private-evidence-pilot-01"
+```
+
+The launcher validates inputs and performs a first execution followed by an unchanged resume to verify ordinary caching. Do not remove `work`, the launch cache or retained read databases. Input hashing scans full FASTAs and the compressed full HiFi sources; it can take time before Nextflow starts. Re-running unchanged preparation keeps JSON timestamps stable.
+
+Output: `comparisons/private-evidence-pilot-01/results/report/report/private_evidence_report.md`. Return `comparisons/private-evidence-pilot-01.review.tar.gz` (created automatically). The Slurm controller log is the requested `slurm-<jobid>.out` in that comparison directory. The archive includes all evidence, figures, scope, availability, versions, logs and both traces, excluding large full assembly/read databases and indexes.
+
+Initial requests: one 32GB membership scan (12h allowance); at most two assembly searches concurrently (4 CPUs/24GB each); at most two streamed read-database queries (4 CPUs/16GB each). Meryl query counting is bounded to selected windows. These are provisional resource requests, **not measured full-size runtime estimates**. Local native fixtures, rendered plots and first/resume behavior are tested; full-size pilot timing/memory and database availability remain CREST acceptance gates before production wiring.
+
+Acceptance requires carrier-bin reconciliation, all assembly targets, explicit read availability, correct controls/denominators, retained native evidence, usable figures and cached resume. Review the full-size evidence and cost before extending beyond one focal individual or adding stronger biological conclusions. Do not revive the older identity-threshold/automatic-verdict prototype.
