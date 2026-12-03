@@ -43,7 +43,7 @@ sbatch --parsable --partition=normal --job-name=private_pilot \
     "$PWD/comparisons/private-evidence-pilot-01"
 ```
 
-The launcher validates inputs and performs a first execution followed by an unchanged resume to verify ordinary caching. Do not remove `work`, the launch cache or retained read databases. Input hashing scans full FASTAs and the compressed full HiFi sources; it can take time before Nextflow starts. Re-running unchanged preparation keeps JSON timestamps stable.
+The acceptance launcher requires verified read databases for every cohort individual, then performs a first execution followed by an unchanged resume to verify ordinary caching. If a database cannot be verified, preparation writes availability diagnostics to `inputs/private_inputs.json` and stops before Nextflow instead of silently accepting a skipped read branch. The underlying optional workflow can still represent missing evidence explicitly. Do not remove `work`, the launch cache or retained read databases. Input hashing scans full FASTAs and the compressed full HiFi sources; it can take time before Nextflow starts. Re-running unchanged preparation keeps JSON timestamps stable.
 
 Output: `comparisons/private-evidence-pilot-01/results/report/report/private_evidence_report.md`. Return `comparisons/private-evidence-pilot-01.review.tar.gz` (created automatically). The Slurm controller log is the requested `slurm-<jobid>.out` in that comparison directory. The archive includes all evidence, figures, scope, availability, versions, logs and both traces, excluding large full assembly/read databases and indexes.
 
@@ -63,3 +63,11 @@ regression fixture are fixed. Sync and resubmit the **same command and output
 directory** above to reuse the completed scan/searches and test the missing
 read-kmer branch. Full-read evidence and its real resource use remain pending;
 this is not yet production acceptance.
+
+Follow-up 1581645 preserved all 86 retained window/assembly files and reused all
+eleven scan/search tasks, but exposed a second input-checking assumption: copied
+scratch inputs need not survive in retained work. The checker now uses native
+Nextflow staging provenance to verify the original full HiFi input, with unit
+and real Nextflow 23.10.1 scratch-copy regressions passing. The acceptance
+launcher requires actual read evidence and stops early on unresolved inputs.
+Resubmit in the same directory; full-read tests remain the open gate.

@@ -1,5 +1,5 @@
 """Focused boundary/provenance checks independent of native search sensitivity."""
-import argparse,csv,gzip,hashlib,importlib.util,json,sys,tempfile,unittest
+import argparse,csv,gzip,hashlib,importlib.util,json,shlex,sys,tempfile,unittest
 from pathlib import Path
 REPO=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(REPO/'py_scripts'))
@@ -46,6 +46,21 @@ class EvidenceChecks(unittest.TestCase):
             args=argparse.Namespace(project=root,source=source,taxid='1',focal='A',trace=None,out=root/'out',k=21,window=1000,quota=2,seed='test')
             preflight.prepare(args);manifest=args.out/'private_inputs.json';self.assertEqual(json.loads(manifest.read_text())['reads'][0]['status'],'available')
             stamp=manifest.stat().st_mtime_ns;preflight.prepare(args);self.assertEqual(manifest.stat().st_mtime_ns,stamp)
+            # Real production uses copy-to-scratch; no staged FASTQ survives in work.
+            (task/'A.fastq.gz').unlink();runner=task/'.command.run'
+            original=reads/'A.fastq.gz'
+            for mode in ('cp -fRL','ln -s'):
+                runner.write_text('nxf_stage() {\n    true\n    # stage input files\n    '+mode+' '+shlex.quote(str(original))+' A.fastq.gz\n}\n')
+                preflight.prepare(args);r=json.loads(manifest.read_text())['reads'][0]
+                self.assertEqual(r['status'],'available');self.assertEqual(r['verification_method'],'retained_nextflow_staging')
+                self.assertEqual(r['staging_record_sha256'],preflight.sha(runner))
+            wrong=root/'other individual.fastq.gz';wrong.write_bytes(b'different read input')
+            runner.write_text('nxf_stage() {\n    cp -fRL '+shlex.quote(str(wrong))+' A.fastq.gz\n}\n')
+            args.require_read_evidence=True
+            with self.assertRaisesRegex(ValueError,'preparation stopped before Nextflow'):preflight.prepare(args)
+            self.assertIn('differs from database input',json.loads(manifest.read_text())['reads'][0]['reason'])
+            args.require_read_evidence=False
+            runner.write_text('nxf_stage() {\n    cp -fRL '+shlex.quote(str(original))+' A.fastq.gz\n}\n')
             command.write_text('meryl count forward k=21 A.fastq.gz output A.meryl\n')
             preflight.prepare(args);self.assertEqual(json.loads(manifest.read_text())['reads'][0]['status'],'not_assessed')
             target.write_text('>changed\nTGCA\n')

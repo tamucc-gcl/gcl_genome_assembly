@@ -72,3 +72,46 @@ acceptance gates; no full read-database rebuilding is requested automatically.
 Keep the order private/accessory completion → Swave/SV pilot → final report
 review. Do not enable this bounded pilot as a complete production private-region
 validation workflow yet.
+
+## Follow-up 1581645: scratch-staging verification fix
+
+The replacement archive was reviewed separately in
+`comparisons/private-evidence-pilot-01-read-review`. All 86 retained window and
+assembly files are byte-identical to the previously audited results. The first
+pass reused the scan and ten assembly tasks, then regenerated only the report;
+the unchanged resume cached all twelve tasks. Eight report links still resolve.
+
+The quoting defect is resolved, but full-read tests **still did not run**.
+All five availability rows now say `Cannot verify full current individual HiFi
+read source`. The checker incorrectly required a staged FASTQ in the retained
+task work directory. Production's `merqury` label uses `stageInMode='copy'`
+with `scratch='/scratch'`; the input is copied to scratch and is not a retained
+output. Successful `BUILD_MERYL_DB` outputs can therefore exist without that
+temporary input copy.
+
+Preparation now reads the one executable canonical `meryl count` command and
+resolves its input from the retained `.command.run` `nxf_stage()` declaration.
+Only recognized native `cp -fRL`/`ln -s` declarations are parsed; shell code is
+never executed. The original readable source is compared by resolved identity
+or SHA-256 to the published full individual HiFi reads. The staging-record
+fingerprint, source paths and verification method are retained. Original/source
+absence, mismatched input, ambiguous staging, filtered counts and changed k
+remain failures to establish availability, rather than weakened checks.
+
+Regression tests pass for copy/linked declarations, removed scratch inputs,
+shell-escaped spaces, real command comments and multiline arguments, mismatched
+read sources and strict-preflight rejection. A **native Nextflow 23.10.1**
+copy-to-scratch fixture confirms that the temporary input is absent from the
+retained work directory and the parsed original source matches the task's
+measured SHA-256. This is a staging/provenance test, not full-size read-kmer
+acceptance.
+
+The acceptance launcher now requires verified databases for every cohort
+individual and checks that the final read table contains every window/individual
+comparison. If preparation fails, it writes availability diagnostics and stops
+before Nextflow; it no longer reports the acceptance exercise as passed with the
+entire read branch skipped. The underlying workflow still supports explicitly
+unavailable evidence where appropriate. Scientific window/assembly/read
+calculations and native process scripts are unchanged. Sync and resubmit in the
+same directory to retain the expensive scan/search cache. Full-read resource
+measurements and evidence acceptance remain pending.

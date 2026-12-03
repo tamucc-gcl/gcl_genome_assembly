@@ -45,3 +45,4 @@ PY
 grep -q 'Read evidence is \*\*not assessed\*\*' "$root/missing_results/report/report/private_evidence_report.md"
 ! grep -q 'Submitted process > PRIVATE_QUERY_MERS' "$root/missing.log"
 echo 'PASS: ordinary Nextflow cache reuse and unavailable-read branch'
+bash "$repo/tests/run_private_staging_checks.sh"

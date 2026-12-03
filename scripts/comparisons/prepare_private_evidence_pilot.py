@@ -20,6 +20,45 @@ def write(path,data):
     if not path.exists() or path.read_text()!=text:path.write_text(text)
 
 
+def count_input(command,k):
+    """Read the one canonical count command, without executing the shell script."""
+    counts=[]
+    for line in command.replace('\\\n',' ').splitlines():
+        tokens=shlex.split(line,comments=True)
+        if tokens[:2]==['meryl','count']:counts.append(tokens[2:])
+    if len(counts)!=1:raise ValueError('Expected one executable meryl count command')
+    tokens=counts[0]
+    if 'k='+str(k) not in tokens:raise ValueError('Unexpected read-database k')
+    if len(tokens)<3 or tokens.count('output')!=1 or tokens[-2]!='output':raise ValueError('Unexpected count output command')
+    operands=[t for t in tokens[:-2] if not re.fullmatch(r'(?:k|threads|memory)=\S+',t)]
+    if len(operands)!=1 or not operands[0].endswith('.fastq.gz'):raise ValueError('Expected one unfiltered canonical full-HiFi count input')
+    return operands[0]
+
+
+def staged_read_source(task,operand):
+    """Resolve Nextflow's retained staging declaration, including scratch copy mode.
+
+    Scratch inputs are deliberately not required to survive task completion.
+    Restrict recognition to Nextflow's native cp/ln commands; never eval shell.
+    """
+    runner=task/'.command.run'
+    if runner.is_file():
+        text=runner.read_text();match=re.search(r'^nxf_stage\(\) \{\s*\n(.*?)^\}',text,re.M|re.S)
+        if not match:raise ValueError('Retained Nextflow staging function is missing')
+        matches=[]
+        for line in match[1].replace('\\\n',' ').splitlines():
+            tokens=shlex.split(line,comments=True)
+            if not tokens or tokens[0] not in ('cp','ln'):continue
+            if len(tokens)!=4 or tokens[1] not in ('-fRL','-s'):continue
+            original,dest=Path(tokens[2]),Path(tokens[3])
+            if original.is_absolute() and dest==Path(operand):matches.append(original)
+        if len(matches)!=1:raise ValueError('Full-HiFi input staging source missing or ambiguous: '+operand)
+        return matches[0],dict(verification_method='retained_nextflow_staging',staging_record_sha256=sha(runner))
+    retained=task/operand
+    if not retained.is_file():raise ValueError('No retained staging record or readable full-HiFi task input: '+str(retained))
+    return retained,dict(verification_method='retained_task_input')
+
+
 def prepare(a):
     if not 1<=a.k<=31 or a.window<a.k or a.quota<1:raise ValueError('Require 1<=k<=31, window>=k and positive quota')
     project=a.project.resolve(strict=True);source=a.source.resolve(strict=True)
@@ -48,19 +87,18 @@ def prepare(a):
             directories=list((project/'work').glob(matching[0]['hash']+'*'))
             if len(directories)!=1:raise ValueError('Meryl work directory missing or ambiguous')
             task=directories[0];db=task/(sample+'.meryl');index=db/'merylIndex'
-            # Shell comments are not executable text: e.g. "sample's QC reads"
-            # must not make a valid retained count task look like a broken quote.
-            command=(task/'.command.sh').read_text();tokens=shlex.split(command,comments=True)
-            if not re.search(r'\bmeryl\s+count\b',command) or 'k='+str(a.k) not in tokens:raise ValueError('Unexpected count mode or k')
-            if any(t in tokens for t in ('forward','reverse','greater-than','less-than','equal-to')):raise ValueError('Filtered/noncanonical read database')
-            inputs=list(task.glob('*.fastq.gz'));full=source/'fastq/hifi'/(sample+'.fastq.gz')
-            if len(inputs)!=1 or not full.is_file():raise ValueError('Cannot verify full current individual HiFi read source')
-            full_sha=sha(full)
-            if inputs[0].resolve()!=full.resolve() and sha(inputs[0])!=full_sha:raise ValueError('Full individual read source differs from database input')
+            command=(task/'.command.sh').read_text();operand=count_input(command,a.k)
+            original,provenance=staged_read_source(task,operand)
+            full=source/'fastq/hifi'/(sample+'.fastq.gz')
+            record.update(task_directory=str(task),count_input=operand,staged_source=str(original),published_hifi=str(full))
+            if not original.is_file():raise ValueError('Staged original HiFi source missing: '+str(original))
+            if not full.is_file():raise ValueError('Published full individual HiFi source missing: '+str(full))
             if not index.is_file() or not index.stat().st_size:raise ValueError('Incomplete meryl database')
+            full_sha=sha(full)
+            if original.resolve()!=full.resolve() and sha(original)!=full_sha:raise ValueError('Full individual read source differs from database input')
             inventory=[dict(file=p.name,bytes=p.stat().st_size) for p in sorted(db.iterdir()) if p.is_file()]
             record.update(status='available',reason='',database=str(db.resolve()),index_sha256=sha(index),
-                command_sha256=hashlib.sha256(command.encode()).hexdigest(),full_hifi_sha256=full_sha,inventory=inventory)
+                command_sha256=hashlib.sha256(command.encode()).hexdigest(),full_hifi_sha256=full_sha,inventory=inventory,**provenance)
         except (ValueError,OSError) as e:record['reason']=str(e)
         reads.append(record)
     a.out.mkdir(parents=True,exist_ok=True)
@@ -69,6 +107,9 @@ def prepare(a):
     write(a.out/'private_inputs.json',manifest)
     write(a.out/'private_params.json',dict(private_inputs=str((a.out/'private_inputs.json').resolve())))
     print('Verified assembly targets:',len(targets),'Available full-read databases:',sum(r['status']=='available' for r in reads))
+    if getattr(a,'require_read_evidence',False) and any(r['status']!='available' for r in reads):
+        raise ValueError('Read-evidence acceptance requires every cohort database; preparation stopped before Nextflow. '+
+            '; '.join(r['individual']+': '+r['reason'] for r in reads if r['status']!='available'))
 
 
 if __name__=='__main__':
@@ -77,4 +118,5 @@ if __name__=='__main__':
     p.add_argument('--trace',type=Path);p.add_argument('--taxid',required=True);p.add_argument('--focal',required=True)
     p.add_argument('--window',type=int,default=1000);p.add_argument('--quota',type=int,default=50)
     p.add_argument('--seed',default='private-evidence-01');p.add_argument('--k',type=int,default=21)
+    p.add_argument('--require-read-evidence',action='store_true',help='Stop before native work if any cohort read database cannot be verified')
     prepare(p.parse_args())
