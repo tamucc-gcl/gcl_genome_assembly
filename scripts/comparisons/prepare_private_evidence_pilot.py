@@ -48,7 +48,9 @@ def prepare(a):
             directories=list((project/'work').glob(matching[0]['hash']+'*'))
             if len(directories)!=1:raise ValueError('Meryl work directory missing or ambiguous')
             task=directories[0];db=task/(sample+'.meryl');index=db/'merylIndex'
-            command=(task/'.command.sh').read_text();tokens=shlex.split(command)
+            # Shell comments are not executable text: e.g. "sample's QC reads"
+            # must not make a valid retained count task look like a broken quote.
+            command=(task/'.command.sh').read_text();tokens=shlex.split(command,comments=True)
             if not re.search(r'\bmeryl\s+count\b',command) or 'k='+str(a.k) not in tokens:raise ValueError('Unexpected count mode or k')
             if any(t in tokens for t in ('forward','reverse','greater-than','less-than','equal-to')):raise ValueError('Filtered/noncanonical read database')
             inputs=list(task.glob('*.fastq.gz'));full=source/'fastq/hifi'/(sample+'.fastq.gz')

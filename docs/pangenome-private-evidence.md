@@ -50,3 +50,16 @@ Output: `comparisons/private-evidence-pilot-01/results/report/report/private_evi
 Initial requests: one 32GB membership scan (12h allowance); at most two assembly searches concurrently (4 CPUs/24GB each); at most two streamed read-database queries (4 CPUs/16GB each). Meryl query counting is bounded to selected windows. These are provisional resource requests, **not measured full-size runtime estimates**. Local native fixtures, rendered plots and first/resume behavior are tested; full-size pilot timing/memory and database availability remain CREST acceptance gates before production wiring.
 
 Acceptance requires carrier-bin reconciliation, all assembly targets, explicit read availability, correct controls/denominators, retained native evidence, usable figures and cached resume. Review the full-size evidence and cost before extending beyond one focal individual or adding stronger biological conclusions. Do not revive the older identity-threshold/automatic-verdict prototype.
+
+## Pilot 01 review
+
+[Partial acceptance, 2026-12-03](../planning_docs/private-evidence-pilot-01-assessment.md):
+the full graph scan, 597 sampled/control windows, all ten assembly searches,
+5,970 comparisons, rendered assembly figure and all twelve cached tasks pass.
+The scan took 34m27s/4.4GB RSS; bounded assembly tasks took 28.9–33.4s and
+5.4–8.7GB RSS. Full-read evidence was skipped because the checker parsed an
+apostrophe in a shell comment as an unclosed quote. That parser and its
+regression fixture are fixed. Sync and resubmit the **same command and output
+directory** above to reuse the completed scan/searches and test the missing
+read-kmer branch. Full-read evidence and its real resource use remain pending;
+this is not yet production acceptance.

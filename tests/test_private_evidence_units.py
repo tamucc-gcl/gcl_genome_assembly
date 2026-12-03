@@ -39,7 +39,9 @@ class EvidenceChecks(unittest.TestCase):
             with gzip.open(reads/'A.fastq.gz','wt') as f:f.write('@r\nACGT\n+\nIIII\n')
             task=root/'work/ab/cdef00';task.mkdir(parents=True);db=task/'A.meryl';db.mkdir();(db/'merylIndex').write_bytes(b'native-index-fixture')
             (task/'A.fastq.gz').symlink_to(reads/'A.fastq.gz')
-            command=task/'.command.sh';command.write_text('meryl count k=21 threads=4 memory=8 A.fastq.gz output A.meryl\n')
+            command=task/'.command.sh';command.write_text("# Build k-mer database from the sample's QC reads (not forward filtered).\n"
+                'meryl count \\\n    k=21 \\\n    threads=4 memory=8 A.fastq.gz output A.meryl\n'
+                'printf \'meryl\\t%s\\n\' "$(meryl --version 2>&1 | sed \'s/meryl //\')" > versions.tsv\n')
             (source/'pipeline').mkdir();table(source/'pipeline/pipeline_trace.txt',[dict(name='BUILD_MERYL_DB (A)',status='CACHED',exit='0',hash='ab/cdef')],['name','status','exit','hash'])
             args=argparse.Namespace(project=root,source=source,taxid='1',focal='A',trace=None,out=root/'out',k=21,window=1000,quota=2,seed='test')
             preflight.prepare(args);manifest=args.out/'private_inputs.json';self.assertEqual(json.loads(manifest.read_text())['reads'][0]['status'],'available')
