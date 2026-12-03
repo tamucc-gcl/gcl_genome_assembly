@@ -22,8 +22,14 @@ local preview is `comparisons/graph-qc-report-preview-02/reports/main/pangenome_
 Component/chromosome correspondence passed full-size native acceptance on
 2026-12-03 and is integrated into enabled pangenome QC, with combined production
 publication acceptance pending. The standalone [HiFi mapper pilot](read-mapper-pilot.md)
-is built and locally native/cache tested; full-graph CREST acceptance and production
-mapper selection remain pending. Interpreted-SV and private-support
+is built and full-graph native execution/raw-GAF reconciliation passed
+[CREST review](../planning_docs/read-mapper-pilot-01-assessment.md).
+[Additional selection tests](../planning_docs/read-mapper-selection-01.md) select
+Giraffe for routine sampled HiFi QC, with GraphAligner explicitly optional.
+The [production read-QC branch](pangenome-read-qc.md) now implements operation-aware
+reporting and reference-chromosome footprints from the exact GBZ. Native local
+consumer/import/cache tests pass; full-size annotation and combined production
+publication acceptance remain pending. Interpreted-SV and private-support
 analyses remain planned; their status entries do not claim working consumers. Pangrowth production
 integration also remains planned and default-off.
 
@@ -60,7 +66,7 @@ leaving large empty sections. Do not publish broken links to anticipated outputs
 | Component/chromosome correspondence | Matrix of chromosome-labelled path membership across components, with component sizes; unplaced/composite labels explicit | Path/component membership and chromosome attribution tables; supported exceptions with links | Full-size native acceptance passed; integrated, combined publication gate pending |
 | Gretl group comparisons | Labelled actual-unit comparisons within haplotypes and within individuals | Relative heatmap, additional metrics, native values and validation | Native consumer accepted; revised rendering locally checked |
 | Intrinsic graph structure | Compact size/connectivity summaries | Degree distribution with readable axis, component/cycle observations, retained FULL/CLIP accounting, composition and available ordering metrics; MultiQC HTML/data | Much implemented/accepted; remaining topology scope and combined production acceptance open |
-| Read-to-graph consistency | Metrics by individual/read type and a compact chromosome-level support view where the selected mapper supports it | Sampling seed/size, read and pair denominators, mapper/index versions, graph identity, mapping/identity/quality/ambiguity measurements and compatible mapping evidence | HiFi pilot locally native/cache tested; CREST acceptance and method selection pending. Regional translation not yet validated |
+| Read-to-graph consistency | Operation-aware sampled-query accounting and linked reference-chromosome footprints | Source/sampling fingerprints, native alignments, per-read metrics, explicit skips, shared indexes and resource/reuse records | Default Giraffe production branch locally native/import/cache tested; GraphAligner optional. Full-size reference annotation and combined production acceptance pending |
 
 Component counts alone do not establish component/chromosome correspondence.
 Chromosome-labelled paths spanning components and components containing several

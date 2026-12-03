@@ -7,7 +7,7 @@ workflow {
     def manifest = file('/tmp/chimera-nxf-runtime/empty-eligibility.json')
     manifest.text = '{"cohorts":[],"assemblies":[],"settings":{"min_individuals":2}}\n'
     // Exercise the actual top-level workflow, not a reconstruction of its routing.
-    PANGENOME(Channel.value(manifest))
+    PANGENOME(Channel.value(manifest),Channel.empty())
     PANGENOME.out.report.toList().view { reports ->
         assert reports.isEmpty()
         'PASS: disabled or unadmitted graph emits no reports and closes cleanly'

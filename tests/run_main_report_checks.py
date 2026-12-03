@@ -138,6 +138,8 @@ def run(rscript,root,case,actual=None):
         if case=='graph_qc':
             artifacts.append(dict(type='pangenome',id='1',path='pangenome/1/qc/components/component_report.md',
                 content='![Matrix](component_chromosome.png)'))
+            artifacts.append(dict(type='pangenome',id='1',path='pangenome/1/qc/reads/read_qc_report.md',
+                content='Status: partial.\n\n![Read bases](read_qc_bases.png)'))
         source='assembly\tsequence\tsource_bp\tclip_retained_path_bp\tretained_path_fraction\tretention_review\tgaf_query_covered_bp\tfull_W_coordinate_span_bp\n'
         source+='sample_hap1\tchr1_1\t1000\t500\t0.5\tyes\t750\t900\n'
         if case=='graph_qc':
@@ -183,6 +185,8 @@ def run(rscript,root,case,actual=None):
         accounting=out/'reports/main/pangenome_accounting_1.tsv'
         if case=='graph_qc':
             assert '| Component / chromosome correspondence | Completed; descriptive correspondence |' in hub
+            assert '| Read-to-graph consistency | Partial; some HiFi inputs unavailable |' in hub
+            assert 'qc/reads/read_qc_bases.png' in hub
             assert 'component_chromosome.png' in visible
             assert hub.index('component_chromosome.png')<hub.index('## Pangenome composition')
             assert 'counting each visit' in hub

@@ -89,11 +89,23 @@ not proof that an optional analysis is integrated or validated.
    The [standalone HiFi pilot](../docs/read-mapper-pilot.md) is built. Local native
    VG 1.76.1 / GraphAligner 1.0.20 acceptance covers a branched graph, matched
    reads, unmapped controls, GAF denominators, pinned R figures and eight-task
-   Nextflow resume. The full-graph CREST run is the next gate: default 10,000 reads
+   Nextflow resume. The [full-graph CREST review](read-mapper-pilot-01-assessment.md)
+   now accepts all 17 native tasks and independent raw-GAF reconciliation: 10,000 reads
    per contributor, one shared indexing/export task and two concurrent mapper tasks.
    It consumes the existing biological CLIP GBZ and does not rerun graph construction.
-   Production method selection and verified chromosome-coordinate translation are
-   pending; the main report must not claim a completed production read-support analysis.
+   [Native known-answer and paired-read tests](read-mapper-selection-01.md) now
+   select Giraffe for routine sampled QC, GraphAligner as an explicit optional
+   more expensive method. Operation-aware
+   paired/matching query-bp measurements must replace the initial report's
+   cross-mapper query-span/identity interpretation before integration. This can be
+   done from retained GAFs, without rerunning mapping. The
+   [production read-QC branch](../docs/pangenome-read-qc.md) is implemented with
+   corrected metrics, exact-GBZ reference-path chromosome footprints and explicit
+   pilot import. Both native routes, unsupported/species isolation, source-mismatch
+   refusal, R figures, actual main collector and unchanged resume are locally checked.
+   Full-size reference annotation/import acceptance and the final combined production
+   report gate remain pending; physical reference-coordinate projection/read depth
+   and private-region absence support are not claimed.
 5. **Swave testing.** Begin with known-answer rearrangements and then bounded
    real regions from existing graph exports, supplemented by the retained SyRI
    pilot. Establish supported event classes and missingness before cohort runs.

@@ -6,6 +6,7 @@ include { PANGENOME_SOURCE_AUDIT } from '../modules/pangenome_source_audit.nf'
 include { PANGENOME_QC_REPORT } from '../modules/pangenome_qc_reporting.nf'
 include { PANGENOME_GRETL } from '../modules/pangenome_gretl.nf'
 include { PANGENOME_COMPONENTS } from '../modules/pangenome_components.nf'
+include { PANGENOME_READ_QC } from '../modules/pangenome_read_qc.nf'
 include { PANGENOME_RETAINED_QC; PANGENOME_NODE_DEGREE; PANGENOME_DEGREE_SUMMARY;
     PANGENOME_QC_EXTENSION_PLOTS as RETAINED_QC_PLOTS;
     PANGENOME_QC_EXTENSION_PLOTS as DEGREE_PLOTS } from '../modules/pangenome_qc_extensions.nf'
@@ -14,6 +15,7 @@ include { PANGENOME_RETAINED_QC; PANGENOME_NODE_DEGREE; PANGENOME_DEGREE_SUMMARY
 workflow PANGENOME {
     take:
     ch_eligibility_manifest
+    ch_hifi
     main:
     ch_versions = Channel.empty()
     ch_report = Channel.empty()
@@ -74,6 +76,16 @@ workflow PANGENOME {
                     file("${projectDir}/py_scripts/${it}",checkIfExists:true) },
                 file("${projectDir}/r_scripts/pangenome_components.R",checkIfExists:true))
             ch_report=ch_report.mix(PANGENOME_COMPONENTS.out.report)
+            ch_read_qc_versions=Channel.empty()
+            if(params.pangenome_read_qc) {
+                PANGENOME_READ_QC(PANGENOME_CONSTRUCTION.out.clip_stats_input.join(PANGENOME_CONSTRUCTION.out.identities)
+                    .map { taxid,gbz,og,ledger -> tuple(taxid,gbz,ledger) },ch_hifi,
+                    params.pangenome_read_qc_reuse ? file(params.pangenome_read_qc_reuse,checkIfExists:true) : file("${projectDir}/assets/NO_READ_QC_REUSE",checkIfExists:true),
+                    ['pangenome_read_qc.py','pangenome_read_alignments.py'].collect { file("${projectDir}/py_scripts/${it}",checkIfExists:true) },
+                    file("${projectDir}/r_scripts/pangenome_read_qc.R",checkIfExists:true))
+                ch_report=ch_report.mix(PANGENOME_READ_QC.out.report)
+                ch_read_qc_versions=PANGENOME_READ_QC.out.versions
+            }
             qc_helpers=['pangenome_qc_evidence.py','pangenome_source_audit.py','pangenome_sharing.py'].collect {
                 file("${projectDir}/py_scripts/${it}",checkIfExists:true) }
             qc_plotter=file("${projectDir}/r_scripts/pangenome_qc_extensions.R",checkIfExists:true)
@@ -140,7 +152,7 @@ workflow PANGENOME {
                                                            PANGENOME_BUILD_QC.out.versions,
                                                            PANGENOME_QC_REPORT.out.versions,
                                                            PANGENOME_NODE_DEGREE.out.versions,DEGREE_PLOTS.out.versions,
-                                                           ch_retained_plot_versions,ch_gretl_versions,PANGENOME_COMPONENTS.out.versions)
+                                                           ch_retained_plot_versions,ch_gretl_versions,PANGENOME_COMPONENTS.out.versions,ch_read_qc_versions)
         }
         ch_manifest = PANGENOME_CONSTRUCTION.out.manifest
     }

@@ -13,7 +13,7 @@ workflow {
     def no=file('__REPO__/assets/NO_REPORT_INPUT')
     qc=Channel.empty()
     if(mode!='disabled') qc=Channel.value(file("${root}/qc.csv"))
-    graph=mode=='multispecies' ? Channel.fromList(['sharing_summary.tsv','sharing_report.md','source_sequences.tsv','source_audit.json','source_report.md','pangenome_manifest.tsv','graph_qc_summary.tsv','graph_qc_provenance.tsv','component_report.md'].collect { tuple('1',file("${root}/${it}")) }) : Channel.empty()
+    graph=mode=='multispecies' ? Channel.fromList(['sharing_summary.tsv','sharing_report.md','source_sequences.tsv','source_audit.json','source_report.md','pangenome_manifest.tsv','graph_qc_summary.tsv','graph_qc_provenance.tsv','component_report.md','read_qc_report.md'].collect { tuple('1',file("${root}/${it}")) }) : Channel.empty()
     snails=mode!='disabled' ? Channel.fromList(data.assemblies.collect { tuple(it.id,'final',file("${root}/${it.id}_final_snail.svg")) }) : Channel.empty()
     annotations=mode!='disabled' ? Channel.value(tuple([sample:'sample'],file("${root}/annotation.gb"))) : Channel.empty()
     psmc=mode=='psmc' ? Channel.fromList(['README.md','summary.tsv','combined_history.png'].collect { file("${root}/psmc/${it}") }) : Channel.empty()
@@ -55,6 +55,8 @@ workflow {
             assert file("${report.parent}/reports/main/pangenome_accounting_1.tsv").readLines().size()==3
             assert file("${report.parent}/reports/main/pangenome_1.md").text.contains('Planned; not implemented')
             assert file("${report.parent}/reports/main/pangenome_1.md").text.contains('| Component / chromosome correspondence | Completed; descriptive correspondence |')
+            assert file("${report.parent}/reports/main/pangenome_1.md").text.contains('| Read-to-graph consistency | Partial; some HiFi inputs unavailable |')
+            assert graphReportPath('1','read_qc_report.md')=='pangenome/1/qc/reads/read_qc_report.md'
             assert file("${report.parent}/reports/main/pangenome_1.md").text.contains('(../../pangenome/1/qc/components/component_chromosome.png)')
             assert file("${report.parent}/reports/main/needs_attention.tsv").text.contains('sample_hap1 / chr1_1')
             assert !file("${report.parent}/reports/main/needs_attention.tsv").text.contains('sample_hap2 / chr1_1')

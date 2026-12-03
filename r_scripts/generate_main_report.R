@@ -30,7 +30,7 @@ report_label <- function(paths) {
         variant_report.md='Variant export audit',pangenome_input_report.md='Graph inputs and eligibility',
         pangenome_build_report.md='Graph construction',pangenome_report.md='Graph summary',
         graph_qc_report.md='Graph structure and MultiQC',gretl_report.md='Group comparisons (Gretl)',
-        node_degree_report.md='Node-degree distribution',component_report.md='Component/chromosome correspondence',graph_evidence_report.md='Carrier depth and retained graph scope',
+        node_degree_report.md='Node-degree distribution',component_report.md='Component/chromosome correspondence',read_qc_report.md='Sampled read-to-graph consistency',graph_evidence_report.md='Carrier depth and retained graph scope',
         variability_report.md='Observed-cohort growth variability',growth_model_report.md='Descriptive accumulation model')
     result <- unname(labels[basename(paths)])
     ifelse(is.na(result),basename(paths),result)
@@ -77,7 +77,12 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
             if(available('comparison_report.md')) 'Completed' else if(isFALSE(spec$run$relationships_enabled)) 'Disabled' else 'Unavailable',
             if(available('sharing_figures.md')) 'Completed' else if(isFALSE(spec$run$sharing_enabled)) 'Disabled' else 'Unavailable',
             if(available('component_report.md')) 'Completed; descriptive correspondence' else 'Unavailable',
-            rep('Planned; not implemented',3),'Optional; production integration planned (default off)'))
+            if(available('read_qc_report.md')) {
+                text <- rows$content[basename(rows$path)=='read_qc_report.md'][[1]]
+                state <- str_match(text,'Status: (completed|partial|skipped)')[,2]
+                if(is.na(state)) 'Unavailable; missing status' else switch(state,completed='Completed; sampled HiFi',partial='Partial; some HiFi inputs unavailable',skipped='Skipped; no eligible HiFi')
+            } else if(isFALSE(spec$run$read_qc_enabled)) 'Disabled' else 'Unavailable',
+            rep('Planned; not implemented',2),'Optional; production integration planned (default off)'))
     result <- c('## Overview','',
         md_table(tibble(Individuals=n_distinct(members$sample),Assemblies=nrow(members),
             `Graph scope`='CLIP',`Graph sequence (Mb)`=metric('length'),Components=metric('components'))),'',
@@ -127,6 +132,9 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
     if(available('component_report.md')) result <- c(result,'### Component/chromosome correspondence','',
         figures('component_report.md','component_chromosome.png'),
         'Cells show distinct graph bp visited by paths with each chromosome label; labels can overlap. Component sizes and original path segments are retained in the evidence. Correspondence is descriptive, not an automatic error call.','',target('component_report.md'),'')
+    if(available('read_qc_report.md')) result <- c(result,'### Sampled read-to-graph consistency','',
+        figures('read_qc_report.md','read_qc_bases.png'),
+        'One whole-HiFi subset per contributing individual. Matching/substituted query bases are measured from alignment operations; insertions and clipping remain not paired. This is sampled consistency evidence, not independent graph validation or private-sequence absence.','',target('read_qc_report.md'),'')
     result <- c(result,'### Group comparisons','',
         figures('gretl_report.md','gretl_groups.png'),
         if(available('gretl_report.md')) 'Distinct graph bp are deduplicated within each group. Individual repeated traversal includes shared homologous sequence; graph orientation alone does not call inversions.' else character(),'',
@@ -153,7 +161,7 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
     if(nrow(regional)) result <- c(result,details('Chromosome and haplotype sharing',c(
         'Regional chromosome unions can overlap and must not be summed as a partition.','',
         paste0('- ',map_chr(regional$path,function(p) link(report_label(p),paste0('../../',p)))))))
-    already_linked <- c('source_report.md','component_report.md','gretl_report.md','graph_qc_report.md','node_degree_report.md',
+    already_linked <- c('source_report.md','component_report.md','read_qc_report.md','gretl_report.md','graph_qc_report.md','node_degree_report.md',
         'graph_evidence_report.md','comparison_report.md','sharing_report.md','sharing_figures.md',
         'variability_report.md','growth_model_report.md','regional_report.md','regional_figures.md')
     technical <- rows |> filter(!basename(path) %in% already_linked)

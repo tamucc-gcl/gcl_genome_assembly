@@ -118,3 +118,23 @@ with exact, alternate-allele and unmapped reads for two individuals, renders fig
 with pinned R/ggplot2, checks report links and then verifies all eight Nextflow
 tasks are cached. Local native acceptance passed on 2026-12-03; production-sized
 resource behaviour and mapper selection remain pending the CREST pilot.
+
+## Full-graph pilot review
+
+The [2026-12-03 native assessment](../planning_docs/read-mapper-pilot-01-assessment.md)
+accepts all 17 full-graph tasks and independent raw-GAF reconciliation. Giraffe
+took about two minutes per individual, GraphAligner about 35–36 minutes; their
+coverage trade-off is documented there. The subsequent
+[known-answer and paired-read selection tests](../planning_docs/read-mapper-selection-01.md)
+select Giraffe for routine sampled HiFi QC, keeping GraphAligner an explicit optional
+method. The [production consumer](pangenome-read-qc.md) now supplies corrected
+operation-level reporting, same-GBZ reference-chromosome footprints and explicit
+pilot import. Local native/cache checks pass; full-size annotation and combined
+production acceptance remain open.
+
+The original native query-span and matches/block-length columns must not be
+interpreted as standardized cross-mapper base coverage or accuracy. Raw edit-script
+review found differing query-span and block-length conventions. The assessment
+reports query-base pairing/matching unions from `cs` / `cg` operations and records
+the required reporting correction before production integration. No mapping rerun
+is needed to calculate those measurements from the retained GAFs.

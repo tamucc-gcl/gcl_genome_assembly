@@ -107,7 +107,7 @@ workflow MAIN_REPORTING {
         comparisons_enabled:params.run_post_assembly != false && params.run_pairwise_alignments,
         comparison_mode:(params.pairwise_alignment_mode ?: 'within_sample').toString(),
         graph_enabled:params.run_pangenome,graph_validate_only:params.pangenome_validate_only,
-        gretl_enabled:params.pangenome_gretl,sharing_enabled:params.pangenome_growth,
+        gretl_enabled:params.pangenome_gretl,sharing_enabled:params.pangenome_growth,read_qc_enabled:params.pangenome_read_qc,
         relationships_enabled:params.pangenome_popstruct,psmc_enabled:params.run_psmc] }
     MAIN_REPORT(eligibility,expected,name_maps.map { m,p -> p }.toList(),
         paintings.flatMap { m,ref,tsv,json -> [tsv,json] }.toList(),
