@@ -19,8 +19,12 @@ Implementation, 2026-12-02: the overview, compact QC/accounting section, promine
 non-QC PCoA/tree, single main sharing/accumulation views and expandable supporting
 material are implemented in the production report renderer. The real-evidence
 local preview is `comparisons/graph-qc-report-preview-02/reports/main/pangenome_373251.md`.
-The component, mapper, interpreted-SV and private-support analyses remain planned;
-their status entries do not claim working consumers. Pangrowth production
+Component/chromosome correspondence passed full-size native acceptance on
+2026-12-03 and is integrated into enabled pangenome QC, with combined production
+publication acceptance pending. The standalone [HiFi mapper pilot](read-mapper-pilot.md)
+is built and locally native/cache tested; full-graph CREST acceptance and production
+mapper selection remain pending. Interpreted-SV and private-support
+analyses remain planned; their status entries do not claim working consumers. Pangrowth production
 integration also remains planned and default-off.
 
 Accounting labels explicitly define CLIP traversal as graph-node lengths counted
@@ -53,10 +57,10 @@ leaving large empty sections. Do not publish broken links to anticipated outputs
 | Contribution | Main report | Details / retained evidence | Current state |
 | --- | --- | --- | --- |
 | Assembly-to-graph accounting and source review | One assembly-level accounting view; existing source-review entries directly below it | Separate input length, FULL/CLIP path traversal length and available source-coordinate alignment coverage; mapping target and denominator explicit | Existing evidence; compact presentation to build |
-| Component/chromosome correspondence | Matrix of chromosome-labelled path membership across components, with component sizes; unplaced/composite labels explicit | Path/component membership and chromosome attribution tables; supported exceptions with links | Newly agreed assessment; implementation/validation pending |
+| Component/chromosome correspondence | Matrix of chromosome-labelled path membership across components, with component sizes; unplaced/composite labels explicit | Path/component membership and chromosome attribution tables; supported exceptions with links | Full-size native acceptance passed; integrated, combined publication gate pending |
 | Gretl group comparisons | Labelled actual-unit comparisons within haplotypes and within individuals | Relative heatmap, additional metrics, native values and validation | Native consumer accepted; revised rendering locally checked |
 | Intrinsic graph structure | Compact size/connectivity summaries | Degree distribution with readable axis, component/cycle observations, retained FULL/CLIP accounting, composition and available ordering metrics; MultiQC HTML/data | Much implemented/accepted; remaining topology scope and combined production acceptance open |
-| Read-to-graph consistency | Metrics by individual/read type and a compact chromosome-level support view where the selected mapper supports it | Sampling seed/size, read and pair denominators, mapper/index versions, graph identity, mapping/identity/quality/ambiguity measurements and compatible mapping evidence | Giraffe versus GraphAligner pilot planned; no selected production method yet |
+| Read-to-graph consistency | Metrics by individual/read type and a compact chromosome-level support view where the selected mapper supports it | Sampling seed/size, read and pair denominators, mapper/index versions, graph identity, mapping/identity/quality/ambiguity measurements and compatible mapping evidence | HiFi pilot locally native/cache tested; CREST acceptance and method selection pending. Regional translation not yet validated |
 
 Component counts alone do not establish component/chromosome correspondence.
 Chromosome-labelled paths spanning components and components containing several

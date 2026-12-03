@@ -56,6 +56,7 @@ if case=='multispecies':
 (fixtures/'source_audit.json').write_text('{"status":"REVIEW","input_sequences":2,"min_retained_fraction_screen":0.8}\n')
 (fixtures/'graph_qc_summary.tsv').write_text('taxid\tgraph_role\tmetric\tvalue\n1\tCLIP\tlength\t1500\n1\tCLIP\tcomponents\t1\n')
 (fixtures/'graph_qc_provenance.tsv').write_text('taxid\tgraph_role\tsha256\n1\tCLIP\tfixture_sha256\n')
+(fixtures/'component_report.md').write_text('# Component/chromosome correspondence\n\n![Matrix](component_chromosome.png)\n')
 (fixtures/'source_report.md').write_text('# Source representation\n\nStatus: **REVIEW**. 1 chromosome-scale path requires review.\n')
 (fixtures/'software_versions.tsv').write_text('tool\tversion\nfixture\t1\n')
 (fixtures/'run_provenance.json').write_text('{"context":{"parameters":{"run_report":true}}}\n')

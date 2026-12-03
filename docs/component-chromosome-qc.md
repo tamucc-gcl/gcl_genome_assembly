@@ -1,8 +1,10 @@
 # Component-to-chromosome assessment pilot
 
-Built 2026-12-02; small native tests accepted. Full-size resource and result
-acceptance on CREST remains pending. This is a standalone consumer of the accepted
-CLIP graph, with production activation deferred until the pilot is reviewed.
+Built 2026-12-02; [full-size native acceptance](../planning_docs/component-chromosome-01-assessment.md)
+passed 2026-12-03 (controller 1581099). The consumer is integrated into ordinary
+enabled, non-validate-only pangenome QC. It is independent of growth/ordination
+controls and runs once per species graph. Combined production publication/resume
+acceptance remains pending; no new production run has been launched here.
 It does not rebuild assemblies, modify the accepted OG, or add error calls.
 
 ## Evidence and counting policy
@@ -64,11 +66,14 @@ process completion.
 
 | New task | CPUs | Requested memory | Time limit |
 | --- | ---: | ---: | ---: |
-| Original export and native topology decomposition | 2 | 192 GB | 12 h |
+| Original export and native topology decomposition | 2 | 256 GB | 12 h |
 | Path/node attribution and matrix | 1 | 24 GB | 8 h |
 | R report/figures | 1 | 4 GB | 1 h |
 
-These are provisional full-size requests, not measured production runtimes.
+The full-size pilot took 53m55s/183.7 GB for native extraction, 9m01s/7.2 GB
+for attribution, and 4.6s/156.2 MB for plotting. Native memory was increased from
+192 to 256 GB to provide headroom. These observations describe this accepted graph,
+not a guaranteed runtime or maximum for other cohorts.
 The native task checks for temporary free space of at least three original OG
 file sizes. Original OG/large native GFA loading remains the main expected cost;
 this is three tasks for the whole cohort, not jobs per assembly/chromosome.
@@ -108,9 +113,11 @@ isolated pilot's normal `-resume`; do not overlap controllers in its launch dire
 Read `comparisons/component-chromosome-01/results/pangenome/373251/qc/components/component_report.md`.
 Return `comparisons/component-chromosome-01.review.tar.gz` and `slurm-<jobid>.out`.
 All three tasks are new on the first pilot run. No assembly, graph construction,
-Gretl/Panacus or read mapping is rerun. Integrate the accepted consumer into the
-production report after reviewing full-size results, then proceed to the bounded
-mapper comparison.
+Gretl/Panacus or read mapping is rerun. First production use also schedules the
+three consumer tasks; the standalone pilot cache is not automatically imported
+across workflow namespaces/launch directories. Production report/publication
+acceptance can be combined with the next accepted mapper work rather than
+launching another full-cohort run just for presentation.
 
 Native method: [ODGI explode](https://odgi.readthedocs.io/en/stable/rst/commands/odgi_explode.html),
 [pinned source](https://github.com/pangenome/odgi/blob/5e58a324/src/subcommand/explode_main.cpp).

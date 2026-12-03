@@ -5,6 +5,7 @@ include { PANGENOME_BUILD_QC } from '../modules/pangenome_build_qc.nf'
 include { PANGENOME_SOURCE_AUDIT } from '../modules/pangenome_source_audit.nf'
 include { PANGENOME_QC_REPORT } from '../modules/pangenome_qc_reporting.nf'
 include { PANGENOME_GRETL } from '../modules/pangenome_gretl.nf'
+include { PANGENOME_COMPONENTS } from '../modules/pangenome_components.nf'
 include { PANGENOME_RETAINED_QC; PANGENOME_NODE_DEGREE; PANGENOME_DEGREE_SUMMARY;
     PANGENOME_QC_EXTENSION_PLOTS as RETAINED_QC_PLOTS;
     PANGENOME_QC_EXTENSION_PLOTS as DEGREE_PLOTS } from '../modules/pangenome_qc_extensions.nf'
@@ -64,6 +65,15 @@ workflow PANGENOME {
                 def files=products instanceof Collection ? products : [products]
                 files.findAll { it.name in ['graph_qc_summary.tsv','graph_qc_provenance.tsv'] }.collect { tuple(taxid,it) }
             })
+            PANGENOME_COMPONENTS(PANGENOME_CONSTRUCTION.out.clip_stats_input
+                .join(PANGENOME_ANALYSIS.out.odgi_qc)
+                .map { taxid,gbz,og,yaml,provenance -> tuple(taxid,og,yaml,provenance) },
+                PANGENOME_CONSTRUCTION.out.identities,
+                file("${projectDir}/py_scripts/pangenome_component_inputs.py",checkIfExists:true),
+                ['pangenome_components.py','pangenome_regional.py','pangenome_build_qc.py'].collect {
+                    file("${projectDir}/py_scripts/${it}",checkIfExists:true) },
+                file("${projectDir}/r_scripts/pangenome_components.R",checkIfExists:true))
+            ch_report=ch_report.mix(PANGENOME_COMPONENTS.out.report)
             qc_helpers=['pangenome_qc_evidence.py','pangenome_source_audit.py','pangenome_sharing.py'].collect {
                 file("${projectDir}/py_scripts/${it}",checkIfExists:true) }
             qc_plotter=file("${projectDir}/r_scripts/pangenome_qc_extensions.R",checkIfExists:true)
@@ -130,7 +140,7 @@ workflow PANGENOME {
                                                            PANGENOME_BUILD_QC.out.versions,
                                                            PANGENOME_QC_REPORT.out.versions,
                                                            PANGENOME_NODE_DEGREE.out.versions,DEGREE_PLOTS.out.versions,
-                                                           ch_retained_plot_versions,ch_gretl_versions)
+                                                           ch_retained_plot_versions,ch_gretl_versions,PANGENOME_COMPONENTS.out.versions)
         }
         ch_manifest = PANGENOME_CONSTRUCTION.out.manifest
     }

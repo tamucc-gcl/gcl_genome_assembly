@@ -1,6 +1,6 @@
 # Canonical pipeline rework checklist
 
-Updated 2026-12-01 (full-graph Gretl acceptance and remaining execution plan). This is the current 13-category checklist; older checkpoint
+Updated 2026-12-03 (component acceptance and bounded mapper pilot). This is the current 13-category checklist; older checkpoint
 narratives are acceptance evidence, not current instructions to repeat investigations.
 The supported core is defined by [interface 1.0](../docs/core-interface.md).
 
@@ -37,10 +37,13 @@ User accepted the report structure on 2026-12-02. Defer further presentation
 review until the other pangenome components are finished; continue with the
 component/chromosome assessment now. This acceptance does not close the remaining
 analysis or production-publication gates.
-The [component/chromosome consumer](../docs/component-chromosome-qc.md) is now
-built as a three-task standalone pilot. Native fixture, membership/coordinate
-checks, R rendering and three cached tasks pass. Full-size CREST acceptance and
-production activation remain pending; no default production task was enabled.
+The [component/chromosome consumer](../docs/component-chromosome-qc.md) passed
+[full-size acceptance](component-chromosome-01-assessment.md) on 2026-12-03:
+controller 1581099, three successful tasks, exact node/path/group/139-label
+reconciliation. It is integrated into ordinary pangenome QC; combined production
+publication/resume remains pending. Native memory is now 256 GB after a measured
+183.7 GB peak. Continue with the bounded mapper comparison; defer report-design
+iterations as requested.
 
 Use production v5 phase 2 as the accepted assembly/FCS baseline. Keep its work
 directory, launch cache, input manifests and graph identities. Do not repeat
@@ -83,6 +86,14 @@ not proof that an optional analysis is integrated or validated.
 4. **Giraffe versus GraphAligner pilot.** Use matched deterministic read subsets
    for graph-consistency QC; measure index construction separately from mapping.
    Select a supported production method from evidence, not mapper popularity.
+   The [standalone HiFi pilot](../docs/read-mapper-pilot.md) is built. Local native
+   VG 1.76.1 / GraphAligner 1.0.20 acceptance covers a branched graph, matched
+   reads, unmapped controls, GAF denominators, pinned R figures and eight-task
+   Nextflow resume. The full-graph CREST run is the next gate: default 10,000 reads
+   per contributor, one shared indexing/export task and two concurrent mapper tasks.
+   It consumes the existing biological CLIP GBZ and does not rerun graph construction.
+   Production method selection and verified chromosome-coordinate translation are
+   pending; the main report must not claim a completed production read-support analysis.
 5. **Swave testing.** Begin with known-answer rearrangements and then bounded
    real regions from existing graph exports, supplemented by the retained SyRI
    pilot. Establish supported event classes and missingness before cohort runs.

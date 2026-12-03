@@ -135,6 +135,9 @@ def run(rscript,root,case,actual=None):
             artifacts.append(dict(type='pangenome',id='1',path=f'pangenome/1/{folder}/{name}',
                 content='\n'.join(f'[Figure]({image})' for image in images)))
         artifacts[-3]['content']+='\n[Partition](sharing_partition.png)\n[Model](growth_model.png)'
+        if case=='graph_qc':
+            artifacts.append(dict(type='pangenome',id='1',path='pangenome/1/qc/components/component_report.md',
+                content='![Matrix](component_chromosome.png)'))
         source='assembly\tsequence\tsource_bp\tclip_retained_path_bp\tretained_path_fraction\tretention_review\tgaf_query_covered_bp\tfull_W_coordinate_span_bp\n'
         source+='sample_hap1\tchr1_1\t1000\t500\t0.5\tyes\t750\t900\n'
         if case=='graph_qc':
@@ -179,6 +182,9 @@ def run(rscript,root,case,actual=None):
         assert 'sharing_partition.png' in visible and 'haplotype_comparison.png' in visible
         accounting=out/'reports/main/pangenome_accounting_1.tsv'
         if case=='graph_qc':
+            assert '| Component / chromosome correspondence | Completed; descriptive correspondence |' in hub
+            assert 'component_chromosome.png' in visible
+            assert hub.index('component_chromosome.png')<hub.index('## Pangenome composition')
             assert 'counting each visit' in hub
             accounting_rows=list(csv.DictReader(accounting.open(),delimiter='\t'))
             assert len(accounting_rows)==2

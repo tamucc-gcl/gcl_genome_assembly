@@ -2,7 +2,8 @@
 process PANGENOME_COMPONENT_NATIVE {
     tag "${taxid}:CLIP topology"
     cpus 2
-    memory '192 GB'
+    // Full-CLIP pilot peaked at 183.7 GB; retain production headroom.
+    memory '256 GB'
     time '12h'
     conda 'bioconda::odgi=0.9.4 conda-forge::python=3.11 conda-forge::pyyaml=6.0.2'
     input:
