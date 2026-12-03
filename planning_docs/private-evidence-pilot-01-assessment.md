@@ -115,3 +115,29 @@ unavailable evidence where appropriate. Scientific window/assembly/read
 calculations and native process scripts are unchanged. Sync and resubmit in the
 same directory to retain the expensive scan/search cache. Full-read resource
 measurements and evidence acceptance remain pending.
+
+### Further preflight failure: multiline version-record printf
+
+The next strict-preflight attempt stopped correctly before native searches but
+still returned `No closing quotation` for all five databases. Reproducing the
+**actual production BUILD_MERYL_DB module**, rather than only a staging fixture,
+identified the remaining cause: Groovy renders `printf 'meryl\t%s\n'` with a
+literal newline inside its quoted format. The count reader tokenized every
+physical script line independently, including those unrelated printf lines.
+The earlier fixture had preserved backslash-n characters instead and missed this.
+
+The reader now selects the executable canonical `meryl count` command before
+tokenization; it ignores unrelated shell statements. The staging reader similarly
+selects only supported cp/ln declarations. Malformed target commands receive
+file/line context in diagnostics. Neither helper tries to interpret arbitrary
+shell code or executes it. The unit fixture now contains the actual multiline
+quoted format. The native Nextflow 23.10.1 test now invokes the real
+BUILD_MERYL_DB module with copy-to-scratch and an escaped-space FASTQ filename;
+it produces a native meryl database, verifies the rendered multiline printf,
+resolves the original source after scratch removal and rejects mismatched k.
+Both focused unit tests and the native real-module check pass.
+
+Only preparation readers and regression fixtures changed; cached graph/search
+consumers and biological measurements remain unchanged. Verify strict preparation
+on CREST, then resume the same pilot directory. Full-size read-kmer execution is
+still unaccepted until its actual outputs and resource measurements are returned.

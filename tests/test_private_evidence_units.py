@@ -41,7 +41,9 @@ class EvidenceChecks(unittest.TestCase):
             (task/'A.fastq.gz').symlink_to(reads/'A.fastq.gz')
             command=task/'.command.sh';command.write_text("# Build k-mer database from the sample's QC reads (not forward filtered).\n"
                 'meryl count \\\n    k=21 \\\n    threads=4 memory=8 A.fastq.gz output A.meryl\n'
-                'printf \'meryl\\t%s\\n\' "$(meryl --version 2>&1 | sed \'s/meryl //\')" > versions.tsv\n')
+                # GString renders the escapes as literal tabs/newlines in the
+                # actual shell script; the single-quoted format spans two lines.
+                'printf \'meryl\t%s\n\' "$(meryl --version 2>&1 | sed \'s/meryl //\')" > versions.tsv\n')
             (source/'pipeline').mkdir();table(source/'pipeline/pipeline_trace.txt',[dict(name='BUILD_MERYL_DB (A)',status='CACHED',exit='0',hash='ab/cdef')],['name','status','exit','hash'])
             args=argparse.Namespace(project=root,source=source,taxid='1',focal='A',trace=None,out=root/'out',k=21,window=1000,quota=2,seed='test')
             preflight.prepare(args);manifest=args.out/'private_inputs.json';self.assertEqual(json.loads(manifest.read_text())['reads'][0]['status'],'available')

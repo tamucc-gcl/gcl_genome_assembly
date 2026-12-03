@@ -23,9 +23,14 @@ def write(path,data):
 def count_input(command,k):
     """Read the one canonical count command, without executing the shell script."""
     counts=[]
-    for line in command.replace('\\\n',' ').splitlines():
-        tokens=shlex.split(line,comments=True)
-        if tokens[:2]==['meryl','count']:counts.append(tokens[2:])
+    for number,line in enumerate(command.replace('\\\n',' ').splitlines(),1):
+        # Other valid shell commands can contain literal quoted newlines, e.g.
+        # Groovy-rendered printf version records. This is a count-command reader,
+        # not a shell parser: never tokenize unrelated physical lines.
+        if not re.match(r'^\s*meryl\s+count(?:\s|$)',line):continue
+        try:tokens=shlex.split(line,comments=True)
+        except ValueError as e:raise ValueError(f'Malformed meryl count command in .command.sh at joined line {number}: {e}') from e
+        counts.append(tokens[2:])
     if len(counts)!=1:raise ValueError('Expected one executable meryl count command')
     tokens=counts[0]
     if 'k='+str(k) not in tokens:raise ValueError('Unexpected read-database k')
@@ -46,9 +51,10 @@ def staged_read_source(task,operand):
         text=runner.read_text();match=re.search(r'^nxf_stage\(\) \{\s*\n(.*?)^\}',text,re.M|re.S)
         if not match:raise ValueError('Retained Nextflow staging function is missing')
         matches=[]
-        for line in match[1].replace('\\\n',' ').splitlines():
-            tokens=shlex.split(line,comments=True)
-            if not tokens or tokens[0] not in ('cp','ln'):continue
+        for number,line in enumerate(match[1].replace('\\\n',' ').splitlines(),1):
+            if not re.match(r'^\s*(?:cp|ln)\s',line):continue
+            try:tokens=shlex.split(line,comments=True)
+            except ValueError as e:raise ValueError(f'Malformed input staging in .command.run at staging line {number}: {e}') from e
             if len(tokens)!=4 or tokens[1] not in ('-fRL','-s'):continue
             original,dest=Path(tokens[2]),Path(tokens[3])
             if original.is_absolute() and dest==Path(operand):matches.append(original)

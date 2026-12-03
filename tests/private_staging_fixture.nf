@@ -1,17 +1,4 @@
 nextflow.enable.dsl=2
-process COPY_TO_SCRATCH {
-    executor 'local'
-    cpus 1
-    memory '1 GB'
-    scratch '/tmp'
-    stageInMode 'copy'
-    input:
-    path reads
-    output:
-    path 'proof.txt'
-    script:
-    """
-    sha256sum ${reads} > proof.txt
-    """
-}
-workflow { COPY_TO_SCRATCH(Channel.value(file(params.reads,checkIfExists:true))) }
+// Exercise the real module's Groovy-rendered shell, including its version printf.
+include { BUILD_MERYL_DB } from '../modules/build_meryl_db.nf'
+workflow { BUILD_MERYL_DB(Channel.value(tuple([id:'A'],file(params.reads,checkIfExists:true)))) }

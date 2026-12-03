@@ -71,3 +71,9 @@ Nextflow staging provenance to verify the original full HiFi input, with unit
 and real Nextflow 23.10.1 scratch-copy regressions passing. The acceptance
 launcher requires actual read evidence and stops early on unresolved inputs.
 Resubmit in the same directory; full-read tests remain the open gate.
+
+The subsequent strict-preflight quote error was reproduced with the real
+BUILD_MERYL_DB module: its Groovy-rendered version printf contains a literal
+quoted newline. Preparation now tokenizes only the intended count/staging
+commands, with contextual error messages. Unit tests and a native real-module
+copy-to-scratch check pass. Full-size read-kmer acceptance remains pending.
