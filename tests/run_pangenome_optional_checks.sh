@@ -6,6 +6,9 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 : "${SWAVE_TEST_SOURCE:?Set pinned source directory}"
 : "${SWAVE_TEST_NATIVE_BIN:?Set declared native environment bin}"
 : "${PANGROWTH_TEST_ARCHIVE:?Set pinned Pangrowth source archive}"
+export MINIMAP2_TEST_BIN=$(command -v minimap2)
+python3 "$repo/tests/test_private_minimap2_ambiguity.py"
+python3 "$repo/tests/test_private_evidence_units.py"
 python3 "$repo/tests/setup_pangenome_optional_checks.py" "$OPTIONAL_TEST_ROOT"
 mkdir -p "$OPTIONAL_TEST_ROOT/launch";cd "$OPTIONAL_TEST_ROOT/launch"
 java_opens=()

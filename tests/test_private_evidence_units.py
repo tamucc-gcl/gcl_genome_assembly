@@ -10,6 +10,29 @@ preflight=importlib.util.module_from_spec(spec);spec.loader.exec_module(prefligh
 
 
 class EvidenceChecks(unittest.TestCase):
+    def test_ambiguous_columns_and_nn_match_the_native_contract(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root=Path(temp);(root/'q.fa').write_text('>q\nACGTNNACGT\n')
+            table(root/'regions.tsv',[dict(region_id='q',assembly='A1',individual='A',category='haplotype_private',control_for='')],['region_id','assembly','individual','category','control_for'])
+            # Native --eqx represents N/N as '=' but PAF mlen/blen exclude it.
+            for strand in '+-':
+                (root/'a.paf').write_text(f'q\t10\t0\t10\t{strand}\tt\t10\t0\t10\t8\t8\t60\tnn:i:2\tcg:Z:10=\n')
+                assembly(root/'a.paf',root/'q.fa',root/'regions.tsv',dict(id='A1',sample='A'),root)
+                row=preflight.rows(root/'assembly_evidence.tsv')[0]
+                self.assertEqual(float(row['matching_query_fraction']),.8)
+                self.assertEqual(float(row['paired_query_fraction']),1)
+                self.assertEqual(float(row['best_record_identity']),.8)
+            # Also allow ambiguity in target/query gaps, while retaining strict
+            # validation: no silent tolerance for a missing or wrong nn count.
+            (root/'q.fa').write_text('>q\nACGTACGT\n')
+            line='q\t8\t0\t8\t+\tt\t10\t0\t10\t8\t8\t60\tnn:i:2\tcg:Z:4=2D4=\n'
+            (root/'a.paf').write_text(line)
+            assembly(root/'a.paf',root/'q.fa',root/'regions.tsv',dict(id='A1',sample='A'),root)
+            for wrong in [line.replace('nn:i:2','nn:i:1'),line.replace('\tnn:i:2','')]:
+                (root/'a.paf').write_text(wrong)
+                with self.assertRaisesRegex(ValueError,'block length plus nn'):
+                    assembly(root/'a.paf',root/'q.fa',root/'regions.tsv',dict(id='A1',sample='A'),root)
+
     def test_edit_operations_unions_and_unavailable(self):
         with tempfile.TemporaryDirectory() as temp:
             root=Path(temp);(root/'q.fa').write_text('>q\nACGTACGTAC\n>n\nNNNNNNNNNN\n')

@@ -45,9 +45,18 @@ def assembly(paf,queries,regions,target,out):
             if not 0<=start<end<=int(f[1]) or not 0<=int(f[7])<int(f[8])<=int(f[6]):raise ValueError('Invalid PAF coordinates')
             tags={t.split(':',2)[0]:t.split(':',2)[-1] for t in f[12:]}
             paired,matching,ref=edit_intervals(tags,start,end,f[4])
+            # Minimap2 --eqx can encode N/N as '='. Those columns are not
+            # native residue matches: retain only unambiguous query bases.
+            sequence=seqs[f[0]].upper()
+            matching=[(a+m.start(),a+m.end()) for a,b in matching
+                      for m in re.finditer('[ACGT]+',sequence[a:b])]
             if ref!=int(f[8])-int(f[7]) or size(matching)!=int(f[9]):raise ValueError('PAF edit script disagrees with native counts')
             ops=re.findall(r'(\d+)([=XID])',tags['cg']);columns=sum(int(n) for n,_ in ops)
-            if columns!=int(f[10]):raise ValueError('PAF block length differs from edit-script columns')
+            # Minimap2 2.31 align.c:mm_update_extra excludes ambiguous columns
+            # from PAF blen but retains them in cg; nn records that difference.
+            ambiguous=int(tags.get('nn','0'))
+            if not 0<=ambiguous<=columns or columns!=int(f[10])+ambiguous:
+                raise ValueError('PAF block length plus nn differs from edit-script columns')
             r=data[f[0]];r['paired']+=paired;r['matching']+=matching;r['records']+=1
             if int(f[9])>r['best_match']:
                 r['best_match']=int(f[9]);r['best_identity']=int(f[9])/columns

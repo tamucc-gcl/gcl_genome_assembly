@@ -29,6 +29,15 @@ Coordinates are 0-based half-open traversal offsets within an exact GFA path rec
 
 Evidence generation is separate from the R/ggplot2 presentation. Plot dependencies are pinned (R4.3.3, ggplot2 3.5.2, readr2.1.5); tasks do not install packages dynamically. Tables retain every window/target comparison, including unreported alignments. Plot faceting separates self, sister haplotype and other-individual evidence.
 
+PAF accounting follows Minimap2 2.31's native ambiguity rules: full edit-script
+columns equal PAF block length plus the `nn` ambiguous-column count. The native
+`--eqx` script can encode N/N as `=`, so matching-query support excludes
+non-ACGT query bases before reconciling with native residue matches. Paired-query
+span still measures aligned positions; best-record identity uses matches divided
+by full edit-script columns, including ambiguous columns. Coordinates, native
+match counts and the block-length/`nn` relationship remain strict checks. Native
+regression cases cover query/target ambiguity, N/N, gaps and reverse mappings.
+
 ## CREST run
 
 Sync the pipeline repository first. From the project root:
