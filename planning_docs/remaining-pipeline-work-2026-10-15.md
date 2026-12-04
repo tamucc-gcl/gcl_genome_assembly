@@ -1,6 +1,6 @@
 # Canonical pipeline rework checklist
 
-Updated 2026-12-03 (read-QC acceptance and bounded private/accessory pilot). This is the current 13-category checklist; older checkpoint
+Updated 2026-12-04 (optional consumer integration and combined CREST handoff). This is the current 13-category checklist; older checkpoint
 narratives are acceptance evidence, not current instructions to repeat investigations.
 The supported core is defined by [interface 1.0](../docs/core-interface.md).
 
@@ -17,10 +17,20 @@ The supported core is defined by [interface 1.0](../docs/core-interface.md).
 | 9. Contamination screening / evidence | Accepted in production | Production v5 phase 2: ten final assemblies have no actionable FCS findings; four approved chimera cuts verified and two joins retained; all 214 report-completeness checks satisfied. Published report validation passed on CREST with 1,018 links after allowing legitimate empty GX removed-sequence FASTAs. Outputs restored under assembly/<stage>/decontam. Heuristic sampling retired; full BlobTools branch retained optional, full-database acceptance deferred. See [current scope and acceptance](../docs/contamination.md) |
 | 10. Graph QC | ODGI/Panacus, full-CLIP Gretl, components and sampled read-QC consumers accepted; combined production report/resume gate pending | [Gretl acceptance](gretl-full-qc-01-assessment.md), [ODGI/Panacus acceptance](graph-qc-extensions-02-assessment.md), [components](component-chromosome-01-assessment.md), [full-size Giraffe read QC](read-qc-integration-01-assessment.md). Mapper selection is complete; combined production validation remains open |
 | 11. Private/accessory evidence | Bounded full-size pilot accepted; production/cohort wiring pending | [Completion acceptance](private-evidence-pilot-01-completion-assessment.md): 597 CTlk windows, 5,970 checked assembly comparisons, 2,985 independently reconciled full-read comparisons, all five read databases and all 18 cached tasks. Read queries 24.7–29.8s/2.3GB; no novelty verdicts. Next Swave/SV |
-| 12. Graph SV interpretation / supplementary SyRI | Swave native known-answer and cache tests pass; CREST region pending | [Bounded Swave pilot](../docs/swave-pilot.md): pinned 1.6/model, six native event/component outcomes plus SNP/missing controls, matched raw-GREF inputs, explicit identity/phase adaptation. Exact breakpoints/cohort genotypes unclaimed; SyRI remains supplementary |
+| 12. Graph SV interpretation / supplementary SyRI | Bounded CREST Swave pilot accepted; optional production/scaling integration pending | [CREST acceptance](swave-pilot-01-assessment.md): seven known-answer outcomes; 24 raw sites, 38 native allele-call records from twenty sites, all six cached tasks. Unique record/genotype keys corrected locally. Exact breakpoints/cohort frequencies unclaimed; SyRI supplementary |
 | 13. Additional graph products / presentation | Native fits and conditional subset variability accepted; production integration pending | Both groupings' fits reproduce. All 1,023/31 nonempty subsets independently recalculated; exact Panacus reconciliation; native ODGI heaps known-example check passed. No population or fitted-parameter confidence interval claimed; [agreed scope](pangenome-qc-growth-followup.md) |
 
 ## Efficient completion plan — 2026-11-30
+
+Current integration update, 2026-12-04: all accepted consumers are wired into
+normal `main.nf`, including optional bounded private evidence across configured
+focal individuals, bounded Swave and whole-CLIP Pangrowth. The combined main report
+has explicit sections, figures, scopes and published detail links. Native local
+tests exercise two private focal individuals (including unavailable read data),
+Swave, both 21-mer groupings, the actual production collector, and unchanged
+consumer cache reuse. See [the combined run command](../docs/pangenome-integration.md).
+Combined full-size CREST/publication acceptance and final report review are next;
+the historical steps below do not request repeating the accepted focal pilots.
 
 Report design update, 2026-12-02: use the [integrated pangenome report plan](../docs/pangenome-report-plan.md)
 for existing and expected outputs. It includes the newly agreed component/chromosome
@@ -126,7 +136,11 @@ not proof that an optional analysis is integrated or validated.
    the combined report and make final presentation changes.
    The [Swave 1.6 pilot](../docs/swave-pilot.md) now passes local native calling,
    genotype boundaries, source/input immutability and all-six-task cache checks.
-   Next run its 24-site declared CREST region before deciding production scope.
+   [CREST bounded acceptance](swave-pilot-01-assessment.md) now passes as well:
+   38 native allele-call records from twenty of 24 source sites, independently
+   checked input/GT mapping and all six tasks cached. No further focal-pilot run
+   needed; proceed to optional consumer integration and combined report review,
+   keeping larger-workload and genotype/coordinate limits explicit.
 7. **Combined native acceptance.** Integrate each accepted pilot into normal
    main.nf and the existing reports as it is built. Bundle compatible extensions
    into one cohort run, followed by a short resume/cache check. Check biological

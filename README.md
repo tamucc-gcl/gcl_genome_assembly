@@ -16,6 +16,7 @@ reporting integration. Execution acceptance does not imply biological completene
 - [Freeze changes and final cached check](docs/core-freeze-2026-11-05.md)
 - [Maintained source layout and retired components](docs/repository-layout.md)
 - [Pangenome tool corrections and biological rationale](docs/pangenome-tool-changes.md)
+- [Combined pangenome consumers, full report and CREST integration run](docs/pangenome-integration.md)
 - [Canonical completion checklist](planning_docs/remaining-pipeline-work-2026-10-15.md)
 - [Agreed optional extensions](planning_docs/post-core-optional-analyses-plan.md)
 - [PSMC inputs, controls, evidence and first Crest pilot](docs/psmc.md)

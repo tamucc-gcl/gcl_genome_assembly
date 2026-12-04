@@ -170,7 +170,7 @@ def run(rscript,root,case,actual=None):
     if case in ('graph_qc','graph_qc_legacy'):
         hub=(out/'reports/main/pangenome_1.md').read_text()
         assert '## Overview' in hub and '## Graph QC and input representation' in hub
-        assert 'Planned; not implemented' in hub and 'default off' in hub
+        assert 'Disabled (optional)' in hub and 'default off' in hub
         assert 'not a population or fitted-model confidence interval' in hub
         assert hub.count('![Group comparisons (Gretl)]')==2
         assert '../../pangenome/1/qc/gretl/gretl_groups.png' in hub

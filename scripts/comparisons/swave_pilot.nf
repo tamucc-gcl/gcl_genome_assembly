@@ -95,12 +95,12 @@ workflow {
     if(!params.swave_inputs || !params.swave_source) error 'Supply configured --swave_inputs and --swave_source'
     def m=new groovy.json.JsonSlurper().parse(file(params.swave_inputs))
     def repo="${projectDir}/../.."
-    def helper=file("${repo}/scripts/comparisons/swave_pilot.py",checkIfExists:true)
+    def helper=file("${repo}/py_scripts/swave_pilot.py",checkIfExists:true)
     SWAVE_KNOWN_INPUTS(helper)
     SWAVE_REGION_INPUTS(file(params.swave_inputs,checkIfExists:true),file(m.variant_gfa,checkIfExists:true),file(m.variants_raw,checkIfExists:true),
         m.variants_raw_index ? [file(m.variants_raw_index,checkIfExists:true)] : [],
-        m.members.collect { file(it.fasta,checkIfExists:true) },file("${repo}/scripts/comparisons/prepare_swave_region.py"),helper)
+        m.members.collect { file(it.fasta,checkIfExists:true) },file("${repo}/py_scripts/prepare_swave_region.py"),helper)
     def prepared=SWAVE_KNOWN_INPUTS.out.map { tuple('known',it) }.mix(SWAVE_REGION_INPUTS.out.map { tuple('real',it) })
     SWAVE_NATIVE(prepared,file(params.swave_source,checkIfExists:true),helper)
-    SWAVE_REPORT(prepared.join(SWAVE_NATIVE.out),file("${repo}/scripts/comparisons/swave_pilot_report.py"),helper,file("${repo}/r_scripts/swave_pilot.R"))
+    SWAVE_REPORT(prepared.join(SWAVE_NATIVE.out),file("${repo}/py_scripts/swave_pilot_report.py"),helper,file("${repo}/r_scripts/swave_pilot.R"))
 }

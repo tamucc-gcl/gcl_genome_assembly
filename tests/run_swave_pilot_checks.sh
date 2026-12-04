@@ -8,6 +8,7 @@ repo=$(cd "$(dirname "$0")/.." && pwd)
 : "${NEXTFLOW_TEST_JAR:?Set Nextflow 23.10.1 jar}"
 export PATH="$SWAVE_TEST_VALIDATION_BIN:/usr/bin:/bin"
 python3 "$repo/tests/test_swave_pilot.py"
+python3 "$repo/tests/test_swave_report.py"
 python3 "$repo/tests/setup_swave_pilot_checks.py" "$SWAVE_TEST_ROOT" "$SWAVE_TEST_SOURCE"
 cat > "$SWAVE_TEST_ROOT/check.config" <<CONFIG
 process.executor='local'

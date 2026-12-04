@@ -5,6 +5,13 @@ The interface covers supported inputs, flags, output locations and coordinate/de
 semantics. It does not freeze biology, dependency image tags or optional future analyses.
 Changing this contract requires documentation and relevant regression checks.
 
+Accepted optional pangenome consumers are documented in
+[combined pangenome integration](pangenome-integration.md). Private/accessory
+measurement windows, bounded Swave interpretation and whole-CLIP Pangrowth are
+independently default-off. Their explicit scope manifests are checked against
+current species/graph/cohort identities; they do not change core graph admission,
+variant exports or assembly decisions.
+
 ## Entry points and configuration
 
 The production entry point is `main.nf`; `-entry VALIDATE_INPUTS` validates inputs

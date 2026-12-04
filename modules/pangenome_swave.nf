@@ -1,0 +1,101 @@
+process PANGENOME_SWAVE_REGION_INPUTS {
+    cpus 1
+    memory '8 GB'
+    time '8h'
+    scratch false
+    errorStrategy 'terminate'
+    conda 'conda-forge::python=3.11 bioconda::pysam=0.22.1'
+    input:
+    tuple val(taxid),path(manifest),path(graph),path(raw_vcf),path(raw_indexes),path(assemblies,stageAs:'assemblies/*'),path(ledger)
+    path helper
+    path library
+    path validator
+    output:
+    tuple val(taxid),path('prepared')
+    script:
+    """
+    python3 '${validator}' swave --manifest '${manifest}' --graph '${graph}' --vcf '${raw_vcf}' --ledger '${ledger}' --taxid '${taxid}'
+    python3 '${helper}' --manifest '${manifest}' --out prepared
+    """
+}
+
+process PANGENOME_SWAVE_NATIVE {
+    tag "${taxid}"
+    cpus 8
+    memory '16 GB'
+    time '4h'
+    maxForks 1
+    scratch false
+    errorStrategy 'terminate'
+    conda "${moduleDir}/../environments/swave_pilot.yml"
+    input:
+    tuple val(taxid),path(prepared),path(source)
+    path helper
+    output:
+    tuple val(taxid),path('native')
+    script:
+    """
+    export PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0
+    python3 '${helper}' run --source '${source}' --prepared '${prepared}' --out native --threads 1
+    """
+}
+
+process PANGENOME_SWAVE_REPORT {
+    publishDir "${params.outdir}/pangenome/${taxid}/variants/swave",mode:params.publish_dir_mode,
+        pattern:'report/*',saveAs:{it.replaceFirst('^report/','')}
+    tag "${taxid}"
+    cpus 1
+    memory '4 GB'
+    time '1h'
+    scratch false
+    errorStrategy 'terminate'
+    conda 'conda-forge::python=3.11 conda-forge::r-base=4.3.3 conda-forge::r-ggplot2=3.5.2 conda-forge::r-readr=2.1.5'
+    input:
+    tuple val(taxid),path(prepared),path(calls)
+    path presenter
+    path library
+    path plotter
+    output:
+    tuple val(taxid),path('report/swave_pilot_report.md'),emit:report
+    tuple val(taxid),path('report/*'),emit:files
+    path 'report/swave_versions.tsv',emit:versions
+    script:
+    """
+    python3 '${presenter}' --prepared '${prepared}' --native '${calls}' --out report --kind real
+    Rscript '${plotter}' report
+    python3 - <<'PY'
+    import csv,json
+    m=json.load(open('report/native_run.json'))
+    with open('report/swave_versions.tsv','w',newline='') as f:
+        w=csv.writer(f,delimiter='\\t',lineterminator='\\n');w.writerow(['process','tool','version'])
+        w.writerow(['PANGENOME_SWAVE','swave',m['source_revision']])
+        for tool in ['python','torch','numpy','pysam','opencv','matplotlib']:
+            w.writerow(['PANGENOME_SWAVE',tool,m[tool]])
+    PY
+    """
+}
+
+workflow PANGENOME_SWAVE {
+    take:
+    graphs // taxid, current matched GREF GFA, raw VCF, index, identity ledger
+    settings
+    main:
+    repo="${moduleDir}/.."
+    helper=file("${repo}/py_scripts/swave_pilot.py",checkIfExists:true)
+    manifests=Channel.fromList(settings).map { r ->
+        def p=file(r.manifest,checkIfExists:true)
+        def m=new groovy.json.JsonSlurper().parse(p)
+        tuple(m.taxid.toString(),p,m.members.collect { file(it.fasta,checkIfExists:true) },file(r.source,checkIfExists:true))
+    }.combine(graphs.toList().map { [rows:it] }).map { taxid,p,members,source,current ->
+        if(!current.rows.any { it[0].toString()==taxid }) error "Swave species ${taxid} has no active current graph"
+        tuple(taxid,p,members,source)
+    }
+    PANGENOME_SWAVE_REGION_INPUTS(graphs.combine(manifests,by:0).map { taxid,gfa,vcf,index,ledger,p,members,source -> tuple(taxid,p,gfa,vcf,index,members,ledger) },
+        file("${repo}/py_scripts/prepare_swave_region.py"),helper,file("${repo}/py_scripts/pangenome_optional.py"))
+    PANGENOME_SWAVE_NATIVE(PANGENOME_SWAVE_REGION_INPUTS.out.combine(manifests,by:0).map { taxid,prepared,p,members,source -> tuple(taxid,prepared,source) },helper)
+    PANGENOME_SWAVE_REPORT(PANGENOME_SWAVE_REGION_INPUTS.out.join(PANGENOME_SWAVE_NATIVE.out),
+        file("${repo}/py_scripts/swave_pilot_report.py"),helper,file("${repo}/r_scripts/swave_pilot.R"))
+    emit:
+    report=PANGENOME_SWAVE_REPORT.out.report
+    versions=PANGENOME_SWAVE_REPORT.out.versions
+}

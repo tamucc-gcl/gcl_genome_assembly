@@ -1,6 +1,6 @@
 # Private/accessory evidence pilot
 
-Delivery order: private/accessory evidence, then Swave/SV pilot, then final combined report review. This bounded pilot does not enable the old private-evidence prototype in production.
+Delivery order: private/accessory evidence, then Swave/SV pilot, then final combined report review. The accepted bounded measurements now have a [production consumer and combined run](pangenome-integration.md). The old automatic-verdict prototype remains uncalled.
 
 The accepted Panacus membership counts describe graph sharing, not validated biological novelty. This pilot measures whether graph-private/accessory windows are recovered in full cohort assemblies and supported by constituent k-mers in full individual HiFi reads. It applies no novelty, repeat or removal verdicts. No gene presence/absence analysis is implied.
 

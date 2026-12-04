@@ -30,9 +30,11 @@ The [production read-QC branch](pangenome-read-qc.md) now implements operation-a
 reporting and reference-chromosome footprints from the exact GBZ. Native local
 consumer/import/cache tests and [full-size CREST acceptance](../planning_docs/read-qc-integration-01-assessment.md)
 pass (19 tasks; all cached on resume). Combined production publication acceptance
-remains pending. Interpreted-SV and private-support
-analyses remain planned; their status entries do not claim working consumers. Pangrowth production
-integration also remains planned and default-off.
+remains pending. Update 2026-12-04: optional bounded Swave, private-support
+and whole-CLIP Pangrowth consumers are now wired into `main.nf` and this report.
+See the [combined integration run](pangenome-integration.md). Native local
+multi-focal/collector/cache checks pass; combined CREST acceptance remains open.
+The three optional analyses remain default-off and scope-labelled.
 
 Accounting labels explicitly define CLIP traversal as graph-node lengths counted
 per path visit. FULL W-coordinate spans are reported as partial available totals
@@ -117,7 +119,7 @@ expandable details. Preserve within-individual haplotype identities in labels.
   comparisons, k values, counting policy and exact tables. Recommend 21-mers for
   the inexpensive comparison, with 31-mers an explicit sensitivity option. Keep
   graph bp and k-mer counts distinct. Standalone pilot accepted; optional
-  production integration remains planned and default-off.
+  production integration is implemented and default-off; combined CREST acceptance is pending.
 
 ### Structural variation and rearrangements
 
@@ -138,9 +140,11 @@ Expected contribution from the planned Swave method evaluation and graph-SV work
 These are expected output contracts, conditional on known-answer tests and bounded
 native evaluation. Do not advertise event classes, a whole-cohort result or read
 validation that the selected method has not demonstrated. The [Swave pilot](swave-pilot.md)
-now passes local native known-answer and six-task cache tests. Its bounded real
-GREF-region CREST acceptance and production integration remain pending; native
-reference/missing genotypes and breakpoint precision require explicit limits.
+now passes [bounded real GREF-region CREST acceptance](../planning_docs/swave-pilot-01-assessment.md)
+as well as known-answer/cache tests. Optional production/larger-workload
+integration is implemented with explicit bounded manifests; larger-workload and combined CREST acceptance remain pending. Native reference/missing genotypes and breakpoint
+precision require explicit limits. Use unique allele-record keys rather than
+native IDs for genotype joins, and expose source sites with no emitted split call.
 
 ### Private/accessory sequence support
 
@@ -161,7 +165,8 @@ the whole-cohort composition figures or silently relabel every cloud region
 validated private sequence. The replacement [bounded evidence pilot](pangenome-private-evidence.md)
 now passes native known-answer tests and the [full-size bounded CTlk pilot](../planning_docs/private-evidence-pilot-01-completion-assessment.md),
 including all five full-read databases and all eighteen cached tasks. Subsequent
-production/cohort wiring remains pending; the older automatic-verdict prototype stays uncalled.
+production/cohort wiring is now implemented with configurable focal manifests;
+combined CREST acceptance remains pending. The older automatic-verdict prototype stays uncalled.
 
 ## Presentation and implementation rules
 

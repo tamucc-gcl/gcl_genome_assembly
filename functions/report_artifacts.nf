@@ -18,6 +18,7 @@ def graphReportPath(taxid, name) {
         'sharing_report.md':'sharing', 'sharing_figures.md':'figures', 'growth_model_report.md':'sharing/model_fit',
         'variability_report.md':'sharing/variability','graph_evidence_report.md':'qc/retained','node_degree_report.md':'qc/degree',
         'gretl_report.md':'qc/gretl','component_report.md':'qc/components','read_qc_report.md':'qc/reads',
+        'private_evidence_report.md':'private','swave_pilot_report.md':'variants/swave','pilot_report.md':'pangrowth/report',
         'variant_report.md':'variants', 'graph_qc_report.md':'qc', 'pangenome_build_report.md':'',
         'pangenome_input_report.md':'', 'pangenome_report.md':''
     ]

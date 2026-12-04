@@ -1,9 +1,26 @@
 # Bounded Swave/SV evaluation
 
-This is an optional method pilot after private/accessory acceptance, before final
-report review. It does not enable Swave in `main.nf` or replace existing variant
-exports/classification. No assemblies, graph construction, read mapping or accepted
-expensive graph QC are rerun.
+This documents the bounded method pilot. The accepted caller now also has an
+optional `main.nf` consumer; see [combined integration](pangenome-integration.md).
+It preserves explicit region/site scope and existing variant exports. No
+assembly or graph reconstruction is required to consume the accepted inputs.
+
+## Current status — 2026-12-04
+
+The [bounded CREST pilot passes](../planning_docs/swave-pilot-01-assessment.md):
+all seven known-answer outcomes, exact input/GT adaptation, 38 native split
+records from twenty of the 24 selected source sites, and all six cached tasks.
+Real input preparation took 38.5s/403.2MB; native calling took 9.5s/1.1GB.
+No further rerun of this pilot is needed. Production wiring and larger-workload
+assessment remain separate from this bounded acceptance.
+
+The report adapter now uses unique `event_key` values to link allele records and
+genotypes because native IDs can repeat. It also retains every selected source
+site in `site_outcomes.tsv`, including those with no split call. Original calls,
+native labels and genotypes are unchanged. This metadata correction was tested
+and rendered locally from the returned evidence. Integration should remain
+optional/scope-labelled; do not infer complete cohort frequencies or exact
+breakpoints from this pilot.
 
 ## Method and scope
 
@@ -103,13 +120,14 @@ The exact declared environment was independently built and used for the final
 six-task native/cache test. Detailed local evidence and remaining adoption gates
 are in the [local acceptance assessment](../planning_docs/swave-pilot-local-2026-12-04.md).
 
-## Local validation and CREST handoff
+## Validation and CREST handoff
 
 `tests/run_swave_pilot_checks.sh` runs genotype boundary tests and six actual
 Nextflow tasks (two input preparations, two native calls, two reports), followed
 by unchanged resume. It checks seven known-answer outcomes, missingness, the real
-adapter on engineered inputs, source/input immutability and report links. Native
-real biological GREF records and resource requests still require CREST acceptance.
+adapter on engineered inputs, source/input immutability and report links. The
+declared biological GREF-region CREST acceptance is now complete; larger and
+full-cohort resource use remains unassessed.
 
 Sync the repository, then run from the CREST project root:
 

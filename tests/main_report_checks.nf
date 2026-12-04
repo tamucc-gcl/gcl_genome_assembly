@@ -53,7 +53,7 @@ workflow {
             assert payload.artifacts.findAll { it.type=='pangenome_measurements' }.size()==2
             assert payload.artifacts.find { it.type=='graph_review_rows' }.content.readLines().size()==3
             assert file("${report.parent}/reports/main/pangenome_accounting_1.tsv").readLines().size()==3
-            assert file("${report.parent}/reports/main/pangenome_1.md").text.contains('Planned; not implemented')
+            assert file("${report.parent}/reports/main/pangenome_1.md").text.contains('Disabled (optional)')
             assert file("${report.parent}/reports/main/pangenome_1.md").text.contains('| Component / chromosome correspondence | Completed; descriptive correspondence |')
             assert file("${report.parent}/reports/main/pangenome_1.md").text.contains('| Read-to-graph consistency | Partial; some HiFi inputs unavailable |')
             assert graphReportPath('1','read_qc_report.md')=='pangenome/1/qc/reads/read_qc_report.md'

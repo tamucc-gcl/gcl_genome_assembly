@@ -31,7 +31,9 @@ report_label <- function(paths) {
         pangenome_build_report.md='Graph construction',pangenome_report.md='Graph summary',
         graph_qc_report.md='Graph structure and MultiQC',gretl_report.md='Group comparisons (Gretl)',
         node_degree_report.md='Node-degree distribution',component_report.md='Component/chromosome correspondence',read_qc_report.md='Sampled read-to-graph consistency',graph_evidence_report.md='Carrier depth and retained graph scope',
-        variability_report.md='Observed-cohort growth variability',growth_model_report.md='Descriptive accumulation model')
+        variability_report.md='Observed-cohort growth variability',growth_model_report.md='Descriptive accumulation model',
+        private_evidence_report.md='Private/accessory sequence support',swave_pilot_report.md='Bounded Swave structural interpretation',
+        pilot_report.md='Canonical k-mer accumulation (Pangrowth)')
     result <- unname(labels[basename(paths)])
     ifelse(is.na(result),basename(paths),result)
 }
@@ -82,7 +84,9 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
                 state <- str_match(text,'Status: (completed|partial|skipped)')[,2]
                 if(is.na(state)) 'Unavailable; missing status' else switch(state,completed='Completed; sampled HiFi',partial='Partial; some HiFi inputs unavailable',skipped='Skipped; no eligible HiFi')
             } else if(isFALSE(spec$run$read_qc_enabled)) 'Disabled' else 'Unavailable',
-            rep('Planned; not implemented',2),'Optional; production integration planned (default off)'))
+            if(available('swave_pilot_report.md')) 'Completed; bounded region and sites' else if(isTRUE(spec$run$swave_enabled)) 'Unavailable' else 'Disabled (optional)',
+            if(available('private_evidence_report.md')) 'Completed; bounded windows; read availability in evidence' else if(isTRUE(spec$run$private_enabled)) 'Unavailable' else 'Disabled (optional)',
+            if(available('pilot_report.md')) 'Completed; whole-CLIP k-mers' else if(isTRUE(spec$run$pangrowth_enabled)) 'Unavailable' else 'Disabled (optional; default off)'))
     result <- c('## Overview','',
         md_table(tibble(Individuals=n_distinct(members$sample),Assemblies=nrow(members),
             `Graph scope`='CLIP',`Graph sequence (Mb)`=metric('length'),Components=metric('components'))),'',
@@ -90,7 +94,7 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
             summarise(Haplotypes=paste(sort(haplotype),collapse=', '),.groups='drop') |> rename(Individual=sample))),
         md_table(status),'',
         '[QC and input representation](#graph-qc-and-input-representation) · [Composition, relationships and variation](#pangenome-composition-relationships-and-variation)','',
-        'Completed denotes an available calculation, not biological validation. Planned analyses have no results in this run.','',
+        'Completed denotes an available calculation, not biological validation. Optional analyses retain their declared scope and missing evidence.','',
         '## Graph QC and input representation','','### Assembly-to-graph accounting','')
     complete_source <- !is.null(audit$input_sequences) && nrow(sources)==audit$input_sequences
     required <- c('assembly','sequence','source_bp','clip_retained_path_bp')
@@ -161,7 +165,16 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
     if(nrow(regional)) result <- c(result,details('Chromosome and haplotype sharing',c(
         'Regional chromosome unions can overlap and must not be summed as a partition.','',
         paste0('- ',map_chr(regional$path,function(p) link(report_label(p),paste0('../../',p)))))))
-    already_linked <- c('source_report.md','component_report.md','read_qc_report.md','gretl_report.md','graph_qc_report.md','node_degree_report.md',
+    if(available('pilot_report.md')) result <- c(result,'### Canonical k-mer accumulation','',
+        figures('pilot_report.md'),
+        'Whole-CLIP sequence with the same haplotype and individual groupings. Canonical k-mer counts and distinct graph bp are different measurements; k values and counting policies are retained in the detailed report.','',target('pilot_report.md'),'')
+    if(available('private_evidence_report.md')) result <- c(result,'### Private/accessory sequence support','',
+        'Bounded, reproducibly selected windows and matched controls for the configured focal individuals. Full assemblies and available full-individual read databases supply evidence; graph membership and read non-detection do not establish novelty or absence.','',
+        target('private_evidence_report.md'),'',details('Recovery and constituent read k-mer measurements by focal individual',figures('private_evidence_report.md')))
+    if(available('swave_pilot_report.md')) result <- c(result,'### Structural interpretation: bounded Swave scope','',
+        figures('swave_pilot_report.md'),
+        'Native split allele-call records from the declared GREF reference interval/site quota, not genome-wide independent events. Original path alleles, source sites with no split call and unique record/genotype join keys are retained. Exact breakpoints, complete cohort frequencies and read validation remain unassessed.','',target('swave_pilot_report.md'),'')
+    already_linked <- c('private_evidence_report.md','swave_pilot_report.md','pilot_report.md','source_report.md','component_report.md','read_qc_report.md','gretl_report.md','graph_qc_report.md','node_degree_report.md',
         'graph_evidence_report.md','comparison_report.md','sharing_report.md','sharing_figures.md',
         'variability_report.md','growth_model_report.md','regional_report.md','regional_figures.md')
     technical <- rows |> filter(!basename(path) %in% already_linked)

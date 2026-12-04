@@ -40,8 +40,8 @@ cp "$pipeline/scripts/comparisons/run_swave_pilot.sh" "$run/inputs/launcher.sh"
 python3 "$pipeline/scripts/comparisons/prepare_swave_pilot.py" --source "$source" --taxid "$taxid" --out "$run/inputs" \
     --chromosome chr1_1 --start 1000000 --end 2000000 --limit 24
 printf 'file\tsha256\n' > "$run/inputs/pipeline_sha256.tsv"
-for name in environments/swave_pilot.yml scripts/comparisons/swave_pilot.py scripts/comparisons/prepare_swave_pilot.py \
-    scripts/comparisons/prepare_swave_region.py scripts/comparisons/swave_pilot_report.py scripts/comparisons/swave_pilot.nf r_scripts/swave_pilot.R; do
+for name in environments/swave_pilot.yml py_scripts/swave_pilot.py scripts/comparisons/prepare_swave_pilot.py \
+    py_scripts/prepare_swave_region.py py_scripts/swave_pilot_report.py scripts/comparisons/swave_pilot.nf r_scripts/swave_pilot.R; do
     printf '%s\t%s\n' "$name" "$(sha256sum "$pipeline/$name" | cut -d' ' -f1)" >> "$run/inputs/pipeline_sha256.tsv"
 done
 cd "$run/launch"

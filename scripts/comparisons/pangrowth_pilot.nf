@@ -112,7 +112,7 @@ workflow {
     def root=file("${params.source}/pangenome/${params.taxid}",checkIfExists:true)
     def ks=params.pangrowth_ks.toString().split(',').collect { it as int }
     if(!ks || ks.size()!=ks.unique(false).size() || ks.any { it<1 || it>31 }) error 'Use distinct k values in 1..31'
-    def helper=file("${projectDir}/pangrowth_pilot.py",checkIfExists:true)
+    def helper=file("${projectDir}/../../py_scripts/pangrowth_pilot.py",checkIfExists:true)
     PANGROWTH_BUILD(file(params.pangrowth_archive))
     PANGROWTH_PREPARE(file("${root}/${params.taxid}.og",checkIfExists:true),file("${root}/pangenome_identity.tsv",checkIfExists:true),
         file("${params.gretl_results}/pangenome/${params.taxid}/qc/gretl/expected.json",checkIfExists:true),helper)
@@ -123,5 +123,5 @@ workflow {
     def baseline=['denominators.json','haplotype.growth.tsv','individual.growth.tsv','haplotype.groups.tsv','individual.groups.tsv'].collect { file("${root}/sharing/${it}",checkIfExists:true) }
     PANGROWTH_REPORT(PANGROWTH_PREPARE.out.scope.mix(PANGROWTH_PREPARE.out.ledger).collect().map { it.flatten() },
         PANGROWTH_COUNT.out.files.collect().map { it.flatten() },baseline,tool,ks.join(','),helper,
-        file("${projectDir}/pangrowth_pilot.R",checkIfExists:true))
+        file("${projectDir}/../../r_scripts/pangrowth.R",checkIfExists:true))
 }

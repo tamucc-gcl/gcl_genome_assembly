@@ -102,6 +102,13 @@ workflow PANGENOME_CONSTRUCTION {
     report = ch_report
     manifest = ch_manifest
     identities = PANGENOME_INPUT_AUDIT.out.identities
+    swave_input = CACTUS_PANGENOME.out.all.join(PANGENOME_INPUT_AUDIT.out.identities)
+        .join(PANGENOME_GRAPH_CONTRACT.out.ready).join(PANGENOME_SEQUENCE_AUDIT.out.ready)
+        .map { taxid,products,identities,check,sequence_check ->
+            def files=products instanceof Collection ? products : [products]
+            def required=['.gref.gfa.gz','.gref.raw.vcf.gz','.gref.raw.vcf.gz.tbi']
+            tuple(taxid,required.collect { suffix -> files.find { it.name==taxid+suffix } },identities)
+        }
     versions = ch_versions
     support_qc = ch_support_qc
     source_evidence = ch_source_evidence

@@ -16,7 +16,7 @@ mkdir -p "$run/launch" "$run/inputs"
 cp "${BASH_SOURCE[0]}" "$run/inputs/launcher.sh"
 printf 'source\tgretl_results\ttaxid\n%s\t%s\t%s\n' "$source" "$gretl" "$taxid" > "$run/inputs/source.tsv"
 printf 'path\tsha256\n' > "$run/inputs/pipeline_sha256.tsv"
-for name in nextflow.config scripts/comparisons/pangrowth_pilot.nf scripts/comparisons/pangrowth_pilot.py scripts/comparisons/pangrowth_pilot.R environments/pangrowth-pilot.yaml; do
+for name in nextflow.config scripts/comparisons/pangrowth_pilot.nf py_scripts/pangrowth_pilot.py r_scripts/pangrowth.R environments/pangrowth-pilot.yaml; do
     digest=$(sha256sum "$pipeline/$name" | cut -d' ' -f1)
     printf '%s\t%s\n' "$name" "$digest" >> "$run/inputs/pipeline_sha256.tsv"
 done

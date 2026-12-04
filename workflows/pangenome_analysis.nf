@@ -90,6 +90,7 @@ workflow PANGENOME_ANALYSIS {
     stats = PANGENOME_STATS.out.vg_stats
     odgi_qc = PANGENOME_ODGI_QC.out.yaml.join(PANGENOME_ODGI_QC.out.provenance)
     scope_tables = ch_scope_tables
+    sharing_tables = params.pangenome_growth ? PANGENOME_SHARING.out.files : Channel.empty()
     versions = ch_versions
     report = ch_report
     summary = ch_summary
