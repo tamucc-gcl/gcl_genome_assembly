@@ -137,8 +137,10 @@ Expected contribution from the planned Swave method evaluation and graph-SV work
 
 These are expected output contracts, conditional on known-answer tests and bounded
 native evaluation. Do not advertise event classes, a whole-cohort result or read
-validation that the selected method has not demonstrated. Swave is a planned
-candidate evaluation, not an accepted implementation.
+validation that the selected method has not demonstrated. The [Swave pilot](swave-pilot.md)
+now passes local native known-answer and six-task cache tests. Its bounded real
+GREF-region CREST acceptance and production integration remain pending; native
+reference/missing genotypes and breakpoint precision require explicit limits.
 
 ### Private/accessory sequence support
 
@@ -157,8 +159,9 @@ Add this subsection only when the explicitly enabled analysis runs:
 This extends the sharing categories with support evidence; it should not repeat
 the whole-cohort composition figures or silently relabel every cloud region
 validated private sequence. The replacement [bounded evidence pilot](pangenome-private-evidence.md)
-now passes native known-answer and cache tests. Full-size CREST timing/evidence
-acceptance and subsequent production wiring remain pending; the older automatic-verdict prototype stays uncalled.
+now passes native known-answer tests and the [full-size bounded CTlk pilot](../planning_docs/private-evidence-pilot-01-completion-assessment.md),
+including all five full-read databases and all eighteen cached tasks. Subsequent
+production/cohort wiring remains pending; the older automatic-verdict prototype stays uncalled.
 
 ## Presentation and implementation rules
 

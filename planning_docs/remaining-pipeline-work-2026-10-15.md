@@ -16,8 +16,8 @@ The supported core is defined by [interface 1.0](../docs/core-interface.md).
 | 8. PSMC | Accepted | Five individuals, 55 verified fits, core integration and read-support audits passed. Auto routes paired haplotypes to Dipcall and a sole assembly from a diploid individual to HiFi. Method-history disagreement is a deferred open question, not an implementation blocker; [assessment and decision](psmc-methods-and-cohort-acceptance-2026-11-09.md) |
 | 9. Contamination screening / evidence | Accepted in production | Production v5 phase 2: ten final assemblies have no actionable FCS findings; four approved chimera cuts verified and two joins retained; all 214 report-completeness checks satisfied. Published report validation passed on CREST with 1,018 links after allowing legitimate empty GX removed-sequence FASTAs. Outputs restored under assembly/<stage>/decontam. Heuristic sampling retired; full BlobTools branch retained optional, full-database acceptance deferred. See [current scope and acceptance](../docs/contamination.md) |
 | 10. Graph QC | ODGI/Panacus, full-CLIP Gretl, components and sampled read-QC consumers accepted; combined production report/resume gate pending | [Gretl acceptance](gretl-full-qc-01-assessment.md), [ODGI/Panacus acceptance](graph-qc-extensions-02-assessment.md), [components](component-chromosome-01-assessment.md), [full-size Giraffe read QC](read-qc-integration-01-assessment.md). Mapper selection is complete; combined production validation remains open |
-| 11. Private/accessory evidence | Full-size graph/assembly pilot accepted; read-kmer branch pending | [Pilot 01 partial acceptance and follow-up](private-evidence-pilot-01-assessment.md): 597 windows, 5,970 checked comparisons; 86 files unchanged on follow-up. Shell-comment parsing and scratch-input provenance checks fixed/tested; strict acceptance now requires the read branch. Resume the same pilot. No novelty verdicts |
-| 12. Graph SV interpretation / supplementary SyRI | Planned | Known-answer method validation and bounded pilot; active SyRI route remains a pilot |
+| 11. Private/accessory evidence | Bounded full-size pilot accepted; production/cohort wiring pending | [Completion acceptance](private-evidence-pilot-01-completion-assessment.md): 597 CTlk windows, 5,970 checked assembly comparisons, 2,985 independently reconciled full-read comparisons, all five read databases and all 18 cached tasks. Read queries 24.7–29.8s/2.3GB; no novelty verdicts. Next Swave/SV |
+| 12. Graph SV interpretation / supplementary SyRI | Swave native known-answer and cache tests pass; CREST region pending | [Bounded Swave pilot](../docs/swave-pilot.md): pinned 1.6/model, six native event/component outcomes plus SNP/missing controls, matched raw-GREF inputs, explicit identity/phase adaptation. Exact breakpoints/cohort genotypes unclaimed; SyRI remains supplementary |
 | 13. Additional graph products / presentation | Native fits and conditional subset variability accepted; production integration pending | Both groupings' fits reproduce. All 1,023/31 nonempty subsets independently recalculated; exact Panacus reconciliation; native ODGI heaps known-example check passed. No population or fitted-parameter confidence interval claimed; [agreed scope](pangenome-qc-growth-followup.md) |
 
 ## Efficient completion plan — 2026-11-30
@@ -115,11 +115,18 @@ not proof that an optional analysis is integrated or validated.
 5. **Private/accessory evidence.** Reuse accepted memberships and compatible
    read evidence, distinguishing haplotype-private from individual-private,
    clipping, repeat ambiguity and limited detection power.
+   [Bounded CTlk pilot accepted](private-evidence-pilot-01-completion-assessment.md)
+   on 2026-12-04: all five full-read databases queried, all 2,985 read measurements
+   independently reconciled, all 18 tasks cached on unchanged resume. No further
+   focal-pilot run needed; production/cohort wiring remains explicit work.
 6. **Swave testing.** Begin with known-answer rearrangements and then bounded
    real regions from existing graph exports, supplemented by the retained SyRI
    pilot. Establish supported event classes and missingness before cohort runs.
    User update: complete private/accessory first, Swave/SV second, then revisit
    the combined report and make final presentation changes.
+   The [Swave 1.6 pilot](../docs/swave-pilot.md) now passes local native calling,
+   genotype boundaries, source/input immutability and all-six-task cache checks.
+   Next run its 24-site declared CREST region before deciding production scope.
 7. **Combined native acceptance.** Integrate each accepted pilot into normal
    main.nf and the existing reports as it is built. Bundle compatible extensions
    into one cohort run, followed by a short resume/cache check. Check biological

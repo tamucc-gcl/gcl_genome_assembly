@@ -51,7 +51,21 @@ Initial requests: one 32GB membership scan (12h allowance); at most two assembly
 
 Acceptance requires carrier-bin reconciliation, all assembly targets, explicit read availability, correct controls/denominators, retained native evidence, usable figures and cached resume. Review the full-size evidence and cost before extending beyond one focal individual or adding stronger biological conclusions. Do not revive the older identity-threshold/automatic-verdict prototype.
 
-## Pilot 01 review
+## Current acceptance — 2026-12-04
+
+The [complete bounded CTlk pilot passes](../planning_docs/private-evidence-pilot-01-completion-assessment.md):
+597 windows, ten assembly targets, all five existing full-read databases,
+5,970 assembly comparisons and 2,985 independently reconciled read comparisons.
+All eighteen tasks cache on an unchanged resume. Each read-database query took
+24.7–29.8s and 2.3GB RSS; new Nextflow work took about four minutes including
+scheduling, excluding preflight/source hashing. No further focal-pilot run is
+needed. Full production/cohort wiring remains pending; next is the Swave/SV pilot,
+then the agreed final report review. This accepts measurements, not biological
+novelty or an exhaustive sequence-absence test.
+
+## Pilot 01 preparation history
+
+The following records earlier partial runs, superseded by completion above.
 
 [Partial acceptance, 2026-12-03](../planning_docs/private-evidence-pilot-01-assessment.md):
 the full graph scan, 597 sampled/control windows, all ten assembly searches,

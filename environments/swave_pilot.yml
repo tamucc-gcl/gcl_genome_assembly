@@ -1,0 +1,28 @@
+name: swave-pilot-1.6
+channels:
+  - pytorch
+  - conda-forge
+  - bioconda
+dependencies:
+  - python=3.7.9
+  - pytorch=1.10.1=py3.7_cpu_0
+  - numpy=1.21.6
+  - mkl<2024
+  - setuptools=65.6.3
+  - pip=22.3.1
+  - pip:
+      # Upstream 0.15.3 has no usable wheel for the pilot runtime. Version
+      # 0.21.0 exercises the same FastaFile/VariantFile APIs in native tests.
+      - pysam==0.21.0
+      - opencv-python-headless==4.5.5.64
+      - matplotlib==3.5.3
+      - cycler==0.11.0
+      - cython==3.0.12
+      - fonttools==4.38.0
+      - kiwisolver==1.4.5
+      - packaging==24.0
+      - pillow==9.5.0
+      - pyparsing==3.1.4
+      - python-dateutil==3.0.0
+      - six==1.17.0
+      - tzdata==2026.6

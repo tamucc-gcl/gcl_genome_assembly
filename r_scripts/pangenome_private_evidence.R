@@ -12,10 +12,12 @@ p <- ggplot(a,aes(category,matching_query_fraction)) + geom_boxplot(outlier.shap
 ggsave(file.path(out,"assembly_recovery.png"),p,width=13,height=5,dpi=160)
 if (file.exists(file.path(out,"read_kmer_evidence.tsv"))) {
   r <- prepare(read_tsv(file.path(out,"read_kmer_evidence.tsv"),show_col_types=FALSE))
+  r$category <- factor(r$category,levels=unname(labels),labels=c("Haplotype-\nprivate","Individual-private\nmultiple haplotypes","Shared\naccessory","Core\ncomparison"))
   p <- ggplot(r,aes(category,fraction_observed)) + geom_boxplot(outlier.shape=NA,fill="#e0eddf",na.rm=TRUE) +
     geom_point(position=position_jitter(width=.12,height=0,seed=17),size=.9,alpha=.35,na.rm=TRUE) +
-    facet_wrap(~read_individual) + scale_y_continuous(limits=c(0,1)) +
-    labs(x=NULL,y="Distinct query k-mers present / valid distinct query k-mers",title="Constituent sequence support in full-read databases",subtitle="Unphased k-mer presence; missing databases are not plotted as zero")
-  ggsave(file.path(out,"read_kmers.png"),p,width=12,height=6,dpi=160)
+    facet_wrap(~read_individual,ncol=2) + scale_y_continuous(limits=c(0,1)) +
+    labs(x=NULL,y="Fraction of valid distinct query k-mers detected",title="Constituent sequence support in full-read databases",subtitle="Unphased k-mer presence; missing databases are not plotted as zero") +
+    theme(axis.text.x=element_text(angle=0,hjust=.5,size=10),axis.title.y=element_text(size=11))
+  ggsave(file.path(out,"read_kmers.png"),p,width=12,height=8,dpi=160)
 }
 writeLines(capture.output(sessionInfo()),file.path(out,"plot_session.txt"))

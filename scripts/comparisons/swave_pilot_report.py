@@ -1,0 +1,64 @@
+"""Retain native Swave calls and known-answer outcomes without changing calls."""
+import argparse,csv,json,re,shutil
+from pathlib import Path
+from swave_pilot import read_vcf,info,rows,table
+
+def collect(prepared,native,out,kind):
+    out.mkdir(parents=True,exist_ok=True)
+    for p in prepared.glob('*.tsv'):shutil.copyfile(p,out/p.name)
+    shutil.copyfile(prepared/'scope.json',out/'scope.json')
+    for p in native.iterdir():
+        if p.is_file() and p.suffix in ('.vcf','.json','.log'):shutil.copyfile(p,out/p.name)
+    events=[];genotypes=[]
+    for _,v in read_vcf(native/'swave.sample_level.split.vcf'):
+        if v is None:
+            continue
+        meta=info(v[7]);events.append(dict(chromosome=v[0],native_pos=int(v[1]),native_end=meta.get('END',''),native_id=v[2],native_type=meta.get('SVTYPE',''),
+            native_filter=v[6],native_svlen=meta.get('SVLEN',''),native_BKPS=meta.get('BKPS',''),native_REF=v[3],native_ALT=v[4],
+            native_AC=meta.get('AC',''),native_AN=meta.get('AN',''),native_AF=meta.get('AF',''),native_NS=meta.get('NS','')))
+    columns=[]
+    for line,v in read_vcf(native/'swave.sample_level.split.vcf'):
+        if line.startswith('#CHROM'):columns=line.rstrip().split('\t')[9:]
+        if v is not None:
+            for column,gt in zip(columns,v[9:]):genotypes.append(dict(native_id=v[2],vcf_column=column,native_format=v[8],native_genotype=gt))
+    fields=['chromosome','native_pos','native_end','native_id','native_type','native_filter','native_svlen','native_BKPS','native_REF','native_ALT','native_AC','native_AN','native_AF','native_NS']
+    table(out/'native_events.tsv',events,fields)
+    table(out/'native_genotypes.tsv',genotypes,['native_id','vcf_column','native_format','native_genotype'])
+    known=[]
+    if kind=='known':
+        for row in rows(prepared/'truth.tsv'):
+            observed=[r for r in events if r['chromosome']==row['case']]
+            expected=set() if row['expected_components']=='NONE' else set(row['expected_components'].split(','))
+            detected={x.split('_',1)[0] for r in observed for x in r['native_BKPS'].split(',') if x}
+            known.append(dict(row,native_components=','.join(sorted(detected)) or 'NONE',class_agreement='yes' if expected==detected else 'no',native_filters=','.join(r['native_filter'] for r in observed),
+                native_positions=','.join(str(r['native_pos']) for r in observed),native_ends=','.join(str(r['native_end']) for r in observed),
+                native_lengths=','.join(str(r['native_svlen']) for r in observed),native_record_count=len(observed)))
+        table(out/'known_answer_outcomes.tsv',known,list(known[0]))
+        if any(g['native_genotype']!='.' for g in genotypes if g['vcf_column']=='MISSING'):raise ValueError('Native Swave changed an explicitly missing fixture genotype')
+    scope=json.loads((prepared/'scope.json').read_text());native_meta=json.loads((native/'native_run.json').read_text())
+    status=dict(kind=kind,native_exit=native_meta['exit_code'],native_records=len(events),known_answer_class_agreements=sum(r['class_agreement']=='yes' for r in known),known_answer_cases=len(known),
+        scientific_scope='Bounded caller evaluation; not population accuracy, exact breakpoints or read validation')
+    (out/'assessment.json').write_text(json.dumps(status,indent=2)+'\n')
+    (out/'swave_pilot_report.md').write_text('''# Swave bounded caller pilot: '''+kind+'''
+
+Native Swave 1.6 with its pinned trained model, CPU inference and unchanged default calling thresholds. [Runtime/model provenance](native_run.json). [Source and selected scope](scope.json).
+
+![Native call overview](native_calls.png)
+
+[Native event measurements](native_events.tsv) and [native genotypes](native_genotypes.tsv) preserve the caller's types, filters, coordinates, paths and multiplicities. [Original multiallelic output](swave.sample_level.vcf), [original split output](swave.sample_level.split.vcf), [native log](swave.log).
+
+The raw REF/ALT fields encode graph paths, not standard allele DNA. Native PASS/MediumQual/LowQual are Swave's own sequence-consistency labels; they are not independent validation. Native AC/AN/AF/NS are retained rather than recomputed as cohort frequencies. In the fixture Swave reports the reference input column as missing even when its source GT is zero: do not impute that as a biological absence or silently merge it into individual genotypes.
+
+'''+('''[Known-answer outcomes](known_answer_outcomes.tsv) compare component classes with engineered truth. Native positions/ends/lengths are retained separately: class agreement does not assert exact breakpoints. One-base substitution is the negative control. Missing genotypes must remain missing. This is an allele-caller test with a hand-engineered GFA/raw-VCF pair; it does not measure graph construction sensitivity.
+''' if kind=='known' else '''[Selected source sites and original AT traversals](site_ledger.tsv), [identity mapping](identity.tsv), and [explicit genotype projection](genotype_adaptation.tsv). Raw GT:other-format fields are reduced to GT without changing allele indexes. Unphased heterozygotes are masked, not arbitrarily phased. An unobserved padded phase is dropped only when explicitly missing. Individual biological identities remain in the ledger; native graph-column aliases are not automatically treated as independent individuals.
+
+This pilot selects at most {limit} eligible top-level raw sites, wholly within {chromosome}:{start:,}–{end:,} (zero-based half-open), by reproducible hash ranks. The 50kb allele and 16-allele limits cap pilot cost, not biological priority. The source GREF graph/raw VCF are a matched pair. The extracted node-DNA bundle contains exact AT nodes and is not a reconstructed regional graph. Raw anchored REF/ALT DNA and the original reference FASTA are checked before calling. No normalized/decomposed allele strings are substituted for the source AT contract.
+'''.format(**scope))+'''
+Interchromosomal linkage, nested/whole-chromosome rearrangement recovery, read validation, nonhuman population accuracy and exhaustive cohort calling remain unassessed. Event count, native affected-length estimates and net sequence change are different quantities. Do not promote this pilot into the main graph report as validated genome-wide SV calls.
+''')
+
+if __name__=='__main__':
+    p=argparse.ArgumentParser(description=__doc__)
+    for n in ('prepared','native','out'):p.add_argument('--'+n,type=Path,required=True)
+    p.add_argument('--kind',choices=['known','real'],required=True)
+    a=p.parse_args();collect(a.prepared,a.native,a.out,a.kind)
