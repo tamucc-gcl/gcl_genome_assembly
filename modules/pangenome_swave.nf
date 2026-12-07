@@ -24,7 +24,7 @@ process PANGENOME_SWAVE_NATIVE {
     cpus 8
     memory '16 GB'
     time '24h'
-    maxForks 4
+    maxForks 8
     scratch false
     errorStrategy 'terminate'
     conda "${moduleDir}/../environments/swave_pilot.yml"
@@ -36,7 +36,7 @@ process PANGENOME_SWAVE_NATIVE {
     script:
     """
     export PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0
-    python3 '${helper}' run --source '${source}' --prepared '${prepared}' --out calls_${part} --threads 1
+    python3 '${helper}' run --source '${source}' --prepared '${prepared}' --out calls_${part} --threads ${task.cpus}
     """
 }
 

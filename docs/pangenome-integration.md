@@ -50,7 +50,8 @@ sbatch --parsable --partition=normal --job-name=swave_all --time=4-00:00:00 --no
 
 The launcher uses prepare_swave_pilot.py --whole. Regional manifests are rejected by
 the production module. One preparation task scans the raw VCF and collects the
-allele nodes from the GFA. Up to four chromosome jobs run concurrently. Counts in
+allele nodes from the GFA. Up to eight chromosome jobs run concurrently, each
+requesting eight CPUs and passing that allocation to Swave. Counts in
 eligibility.tsv account for every raw record, including chromosomes without eligible
 sites. The review archive contains summaries. Full native records remain under
 comparisons/swave-whole-373251-01/results. Resource requirements for the full

@@ -64,7 +64,7 @@ process SWAVE_NATIVE {
     script:
     """
     export PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0
-    python3 '${helper}' run --source '${source}' --prepared '${prepared}' --out native --threads 1
+    python3 '${helper}' run --source '${source}' --prepared '${prepared}' --out native --threads ${task.cpus}
     """
 }
 
