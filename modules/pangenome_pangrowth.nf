@@ -4,15 +4,21 @@ process PANGROWTH_BUILD {
     time '1h'
     conda "${moduleDir}/../environments/pangrowth-pilot.yaml"
     input:
-    path(archive)
+    val(source_url)
+    path(local_archive, stageAs:'local-source.tar.gz')
     output:
     path('bundle'),emit:tool
     script:
     """
     set -euo pipefail
-    printf '%s  %s\\n' '64b43670016ddec8d3510cace053db407d0028e1299ac54d7fe3bc2cb3285ee7' '${archive}' | sha256sum -c -
+    archive=local-source.tar.gz
+    if [[ -n '${source_url}' ]]; then
+        archive=remote-source.tar.gz
+        curl -fsSL --retry 3 -o "\$archive" -- '${source_url}'
+    fi
+    printf '%s  %s\\n' '64b43670016ddec8d3510cace053db407d0028e1299ac54d7fe3bc2cb3285ee7' "\$archive" | sha256sum -c -
     mkdir source bundle
-    tar -xzf '${archive}' -C source --strip-components=1
+    tar -xzf "\$archive" -C source --strip-components=1
     cmake -S source -B build -DPANGROWTH_WITH_GGCAT=OFF -DPANGROWTH_USE_SYSTEM_RMATH=OFF \\
       -DCMAKE_C_FLAGS="-I\$CONDA_PREFIX/include" -DCMAKE_CXX_FLAGS="-I\$CONDA_PREFIX/include" \\
       -DCMAKE_EXE_LINKER_FLAGS="-L\$CONDA_PREFIX/lib -Wl,-rpath,\$CONDA_PREFIX/lib" > bundle/build.log 2>&1
@@ -116,11 +122,15 @@ workflow PANGENOME_PANGROWTH {
     if(!ks || ks.size()!=ks.unique(false).size() || ks.any { it<1 || it>31 }) error 'Use distinct Pangrowth k values in 1..31'
     repo="${moduleDir}/.."
     helper=file("${repo}/py_scripts/pangrowth_pilot.py",checkIfExists:true)
-    PANGROWTH_BUILD(file(params.pangenome_pangrowth_archive))
+    // Hash a remote source by URL and verify its pinned content inside the build.
+    archive=params.pangenome_pangrowth_archive.toString()
+    remote=archive.startsWith('https://') || archive.startsWith('http://')
+    if (remote && archive.contains("'")) error 'Invalid Pangrowth source URL'
+    PANGROWTH_BUILD(remote ? archive : '', remote ? [] : file(archive,checkIfExists:true))
     PANGROWTH_PREPARE(graphs,helper)
     PANGROWTH_COUNT(PANGROWTH_PREPARE.out.dataset.flatMap { taxid,dataset -> ['haplotype','individual'].collectMany { unit -> ks.collect { k -> tuple(taxid,unit,k,dataset) } } },PANGROWTH_BUILD.out.tool,helper)
     metadata=PANGROWTH_PREPARE.out.scope.join(PANGROWTH_PREPARE.out.ledger).map { taxid,a,b -> tuple(taxid,[a,b].flatten()) }
-    counts=PANGROWTH_COUNT.out.files.groupTuple(size:2*ks.size()).map { taxid,files -> tuple(taxid,files.flatten()) }
+    counts=PANGROWTH_COUNT.out.files.groupTuple(size:2*ks.size()).map { taxid,files -> tuple(taxid,files.flatten().sort { it.toString() }) }
     PANGROWTH_REPORT(metadata.join(counts).join(sharing.map { taxid,files -> tuple(taxid,files.findAll { it.name in ['denominators.json','haplotype.growth.tsv','individual.growth.tsv','haplotype.groups.tsv','individual.groups.tsv'] }) }),
         PANGROWTH_BUILD.out.tool,ks.join(','),helper,file("${repo}/r_scripts/pangrowth.R",checkIfExists:true))
     emit:
