@@ -45,6 +45,9 @@ def configure(a):
     if sha(upstream/'src/pack_model/LSTM-l1-fc64-bi.pth')!=expected:raise ValueError('Pinned model identity mismatch')
     data=dict(inputs,ledger_sha256=sha(ledger),taxid=a.taxid,members=members,reference_id=references[0]['id'],chromosome=a.chromosome,start=a.start,end=a.end,limit=a.limit,
         selection='Lowest seeded SHA-256 ranks of eligible raw top-level sites within the declared interval; quota limits pilot cost, not biological priority',seed='swave-pilot-01',source_revision=REVISION,source_archive_sha256=ARCHIVE_SHA256)
+    if getattr(a,'whole',False):
+        for key in ('chromosome','start','end','limit','selection','seed'):data.pop(key)
+        data['scope']='whole_graph'
     write(a.out/'inputs.json',data);write(a.out/'params.json',dict(swave_inputs=str((a.out/'inputs.json').resolve()),swave_source=str(upstream)))
     print('Verified matched GREF inputs and',len(members),'assembly identities; source:',REVISION)
 
@@ -52,4 +55,4 @@ if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument('--source',type=Path,required=True);p.add_argument('--taxid',required=True);p.add_argument('--out',type=Path,required=True)
     p.add_argument('--chromosome',default='chr1_1');p.add_argument('--start',type=int,default=1000000);p.add_argument('--end',type=int,default=2000000);p.add_argument('--limit',type=int,default=24)
-    configure(p.parse_args())
+    p.add_argument('--whole',action='store_true');configure(p.parse_args())

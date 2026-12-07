@@ -32,6 +32,12 @@ assert native and all(r['status']=='CACHED' for r in native),[(r['name'],r['stat
 for report in (root/'results/pangenome').rglob('*.md'):
     for target in re.findall(r'!?\[[^\]]*\]\(([^)]+)\)',report.read_text()):
         if not re.match(r'^(?:https?:|#)',target):assert (report.parent/target).is_file(),(report,target)
+swave=root/'results/pangenome/1/variants/swave'
+with (swave/'site_outcomes.tsv').open() as f:
+    outcomes=list(csv.DictReader(f,delimiter='\t'))
+assert len(outcomes)==7 and {r['chromosome']:r['native_types'] for r in outcomes}=={
+    'control':'','ins':'INS','del':'DEL','dup':'DUP','inv':'INV','invdup':'invDUP','complex':'DEL+INV'}
+assert len({r['event_keys'] for r in outcomes if r['event_keys']})==6
 hub=root/'results/reports/main/pangenome_1.md'
 for target in re.findall(r'!?\[[^\]]*\]\(([^)]+)\)',hub.read_text()):
     if not re.match(r'^(?:https?:|#)',target):assert (hub.parent/target).is_file(),target

@@ -61,9 +61,9 @@ workflow MAIN_REPORTING {
     ANNOTATION_AUDIT(annotations,annotation_helper)
     registry=graph_reports.filter { taxid, product -> product.name!='pangenome_manifest.tsv' }.map { taxid,md ->
         def review=md.name in ['source_sequences.tsv','source_audit.json']
-        def measurement=md.name in ['graph_qc_summary.tsv','graph_qc_provenance.tsv']
+        def measurement=md.name in ['graph_qc_summary.tsv','graph_qc_provenance.tsv','read_qc_cohort.tsv']
         [type:measurement ? 'pangenome_measurements' : md.name=='sharing_summary.tsv' ? 'pangenome_summary' : md.name=='source_sequences.tsv' ? 'graph_review_rows' : md.name=='source_audit.json' ? 'graph_review_audit' : 'pangenome',id:taxid.toString(),
-         path:measurement ? "pangenome/${taxid}/qc/${md.name}".toString() : review ? "pangenome/${taxid}/representation/${md.name}".toString() : md.name=='sharing_summary.tsv' ? "pangenome/${taxid}/sharing/sharing_summary.tsv".toString() : graphReportPath(taxid,md.name),
+         path:md.name=='read_qc_cohort.tsv' ? "pangenome/${taxid}/qc/reads/${md.name}".toString() : measurement ? "pangenome/${taxid}/qc/${md.name}".toString() : review ? "pangenome/${taxid}/representation/${md.name}".toString() : md.name=='sharing_summary.tsv' ? "pangenome/${taxid}/sharing/sharing_summary.tsv".toString() : graphReportPath(taxid,md.name),
          content:md.text,
          note:md.name=='source_report.md' ? (md.readLines().find { it.startsWith('Status:') } ?: '') : '']
     }.mix(graph_reports.filter { taxid, product -> product.name=='pangenome_manifest.tsv' }.flatMap { taxid, manifest ->

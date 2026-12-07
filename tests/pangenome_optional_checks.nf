@@ -34,7 +34,7 @@ workflow {
         Channel.value([[sample:'sample',hifi:true,hic:false,shortread:false]]),ch_empty,RUN_PROVENANCE.out.files,ch_empty,ch_empty)
     MAIN_REPORTING.out.report.view { p ->
         hub=file("${p.parent}/reports/main/pangenome_1.md").text
-        assert hub.contains('Completed; bounded region and sites')
+        assert hub.contains('Completed; all eligible top-level sites')
         assert hub.contains('Completed; bounded windows; read availability in evidence')
         assert hub.contains('Completed; whole-CLIP k-mers')
         assert hub.contains('variants/swave/native_calls.png')

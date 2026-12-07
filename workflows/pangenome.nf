@@ -51,7 +51,7 @@ workflow PANGENOME {
             if((params.pangenome_private_evidence || params.pangenome_swave) && params.pangenome_optional_inputs)
                 optional=new groovy.json.JsonSlurper().parse(file(params.pangenome_optional_inputs,checkIfExists:true))
             if(params.pangenome_private_evidence && !optional.private) error 'Configure private manifests in --pangenome_optional_inputs'
-            if(params.pangenome_swave && !optional.swave) error 'Configure explicit Swave region manifests/source in --pangenome_optional_inputs'
+            if(params.pangenome_swave && !optional.swave) error 'Configure Swave manifests/source in --pangenome_optional_inputs'
             def privateKeys=[]
             (params.pangenome_private_evidence ? (optional.private ?: []) : []).each { r ->
                 def m=new groovy.json.JsonSlurper().parse(file(r.manifest,checkIfExists:true))
@@ -60,7 +60,7 @@ workflow PANGENOME {
             }
             if(privateKeys.size()!=privateKeys.unique(false).size()) error 'Duplicate private focal scope'
             def swaveKeys=(params.pangenome_swave ? (optional.swave ?: []) : []).collect { r -> new groovy.json.JsonSlurper().parse(file(r.manifest,checkIfExists:true)).taxid.toString() }
-            if(swaveKeys.any { !(it==~ /[0-9]+/) } || swaveKeys.size()!=swaveKeys.unique(false).size()) error 'Swave requires one explicit safe region scope per species'
+            if(swaveKeys.any { !(it==~ /[0-9]+/) } || swaveKeys.size()!=swaveKeys.unique(false).size()) error 'Swave requires one Swave manifest per species'
             PANGENOME_ANALYSIS(PANGENOME_CONSTRUCTION.out.clip_stats_input,
                 PANGENOME_CONSTRUCTION.out.clip_sharing_input, ch_eligibility_manifest)
             ch_report = ch_report.mix(PANGENOME_ANALYSIS.out.report)
@@ -125,7 +125,9 @@ workflow PANGENOME {
                     params.pangenome_read_qc_reuse ? file(params.pangenome_read_qc_reuse,checkIfExists:true) : file("${projectDir}/assets/NO_READ_QC_REUSE",checkIfExists:true),
                     ['pangenome_read_qc.py','pangenome_read_alignments.py'].collect { file("${projectDir}/py_scripts/${it}",checkIfExists:true) },
                     file("${projectDir}/r_scripts/pangenome_read_qc.R",checkIfExists:true))
-                ch_report=ch_report.mix(PANGENOME_READ_QC.out.report)
+                ch_report=ch_report.mix(PANGENOME_READ_QC.out.report,PANGENOME_READ_QC.out.files.flatMap { taxid,files ->
+                    [files].flatten().findAll { it.name=='read_qc_cohort.tsv' }.collect { tuple(taxid,it) }
+                })
                 ch_read_qc_versions=PANGENOME_READ_QC.out.versions
             }
             qc_helpers=['pangenome_qc_evidence.py','pangenome_source_audit.py','pangenome_sharing.py'].collect {

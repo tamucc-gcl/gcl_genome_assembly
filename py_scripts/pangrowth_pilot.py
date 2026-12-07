@@ -147,7 +147,7 @@ def report(directory,raw,panacus,out,ks='21,31'):
     if not validation:raise ValueError('No native k-mer results')
     table(out/'growth_comparison.tsv',points,['grouping','kind','measurement','cohort_size','value','relative_to_full_union','full_union'])
     table(out/'validation.tsv',validation,['grouping','k','groups','union_kmers','status'])
-    (out/'pilot_report.md').write_text('# K-mer Pangrowth versus Panacus pilot\n\n![Matched-scope accumulation](growth_comparison.png)\n\n'
+    (out/'pilot_report.md').write_text('# Sequence accumulation with Pangrowth and Panacus\n\n![Matched-scope accumulation](growth_comparison.png)\n\n'
         '[PDF](growth_comparison.pdf) · [All raw and normalized values](growth_comparison.tsv) · [Validation](validation.tsv) · '
         '[Scope and counting policy](../inputs/scope.json) · [Sequence/record ledger](../inputs/units.tsv) · [Tool build](../build/build.json)\n\n'
         'Both methods use the full accepted CLIP graph and the same audited haplotype/individual cohort. Pangrowth counts distinct canonical ACGT k-mers '
@@ -155,7 +155,7 @@ def report(directory,raw,panacus,out,ks='21,31'):
         'Panacus counts distinct graph bp. A k-mer can span graph-node boundaries and identical sequence can collapse across graph positions, so the measurements need not agree. '
         'Counts are not converted by multiplying k-mers by k. Relative curves divide each method by its own full-cohort union; exact counts remain in the TSV. '
         'Strict core means presence in every included biological unit. Lower core in a larger group can reflect differences in the represented sequences.\n\n'
-        'This pilot assesses sensitivity to k and runtime. It does not add a new production default, extrapolate to unsampled genomes, or introduce a population confidence interval. '
+        'Curves describe the observed cohort. They do not extrapolate to unsampled genomes or provide population confidence intervals. '
         'Graph clipping, missing input sequence and path fragmentation can affect both measurements; record boundaries also limit observable k-mers. '
         'Native histograms, curves, stderr, exact commands, binary identity and resource observations are retained under ../native/.\n')
 

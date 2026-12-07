@@ -177,7 +177,7 @@ def run(rscript,root,case,actual=None):
         assert '![Node-degree distribution]' in hub and '![Sharing and growth figures]' in hub
         assert hub.index('## Pangenome composition')<hub.index('![Haplotype similarity and comparisons]')
         assert 'Source-representation review entries' in hub and 'sample_hap1' in hub
-        assert 'not one selected haplotype' in hub
+        assert 'Related chromosome-scale fragments' in hub
         visible=re.sub(r'<details>.*?</details>','',hub,flags=re.S)
         assert 'gretl_heatmap.png' not in visible and 'haplotype_similarity.png' not in visible
         assert 'growth_model.png' not in visible and 'growth.png' not in visible

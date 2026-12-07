@@ -32,7 +32,7 @@ report_label <- function(paths) {
         graph_qc_report.md='Graph structure and MultiQC',gretl_report.md='Group comparisons (Gretl)',
         node_degree_report.md='Node-degree distribution',component_report.md='Component/chromosome correspondence',read_qc_report.md='Sampled read-to-graph consistency',graph_evidence_report.md='Carrier depth and retained graph scope',
         variability_report.md='Observed-cohort growth variability',growth_model_report.md='Descriptive accumulation model',
-        private_evidence_report.md='Private/accessory sequence support',swave_pilot_report.md='Bounded Swave structural interpretation',
+        private_evidence_report.md='Private/accessory sequence support',swave_pilot_report.md='Swave structural variation',
         pilot_report.md='Canonical k-mer accumulation (Pangrowth)')
     result <- unname(labels[basename(paths)])
     ifelse(is.na(result),basename(paths),result)
@@ -84,15 +84,21 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
                 state <- str_match(text,'Status: (completed|partial|skipped)')[,2]
                 if(is.na(state)) 'Unavailable; missing status' else switch(state,completed='Completed; sampled HiFi',partial='Partial; some HiFi inputs unavailable',skipped='Skipped; no eligible HiFi')
             } else if(isFALSE(spec$run$read_qc_enabled)) 'Disabled' else 'Unavailable',
-            if(available('swave_pilot_report.md')) 'Completed; bounded region and sites' else if(isTRUE(spec$run$swave_enabled)) 'Unavailable' else 'Disabled (optional)',
+            if(available('swave_pilot_report.md')) 'Completed; all eligible top-level sites' else if(isTRUE(spec$run$swave_enabled)) 'Unavailable' else 'Disabled (optional)',
             if(available('private_evidence_report.md')) 'Completed; bounded windows; read availability in evidence' else if(isTRUE(spec$run$private_enabled)) 'Unavailable' else 'Disabled (optional)',
             if(available('pilot_report.md')) 'Completed; whole-CLIP k-mers' else if(isTRUE(spec$run$pangrowth_enabled)) 'Unavailable' else 'Disabled (optional; default off)'))
+    reads <- data_table('read_qc_cohort.tsv')
+    eligible <- if('chromosome_scale' %in% names(sources)) filter(sources,chromosome_scale=='yes') else tibble()
     result <- c('## Overview','',
-        md_table(tibble(Individuals=n_distinct(members$sample),Assemblies=nrow(members),
-            `Graph scope`='CLIP',`Graph sequence (Mb)`=metric('length'),Components=metric('components'))),'',
+        md_table(tibble(Individuals=n_distinct(members$sample),Haplotypes=nrow(members),
+            'Distinct CLIP sequence (Mb)'=metric('length'),Components=metric('components'),
+            'Paths for review'=if(nrow(eligible)) sprintf('%d of %d',nrow(flagged),nrow(eligible)) else 'Unavailable',
+            'Matching HiFi bases'=if(nrow(reads)) paste0(paste(sprintf('%.2f',100*range(reads$matching_query_fraction)),collapse='–'),'%') else 'Unavailable')),'',
+        if(nrow(reads)) sprintf('%s sampled HiFi reads across %d individuals.',format(sum(reads$reads),big.mark=',',scientific=FALSE),nrow(reads)),'',
+        details('Analysis scope and availability',md_table(status)),
         details('Contributing haplotypes by individual',md_table(members |> group_by(sample) |>
             summarise(Haplotypes=paste(sort(haplotype),collapse=', '),.groups='drop') |> rename(Individual=sample))),
-        md_table(status),'',
+
         '[QC and input representation](#graph-qc-and-input-representation) · [Composition, relationships and variation](#pangenome-composition-relationships-and-variation)','',
         'Completed denotes an available calculation, not biological validation. Optional analyses retain their declared scope and missing evidence.','',
         '## Graph QC and input representation','','### Assembly-to-graph accounting','')
@@ -124,12 +130,47 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
                     `GAF covered / assessed input (Mb)`=if_else(is.na(gaf_covered_bp),NA_character_,sprintf('%.1f / %.1f',gaf_covered_bp/1e6,gaf_assessed_source_bp/1e6)),
                     `PAF covered / assessed input (Mb)`=if_else(is.na(paf_covered_bp),NA_character_,sprintf('%.1f / %.1f',paf_covered_bp/1e6,paf_assessed_source_bp/1e6)))))))
     } else result <- c(result,'Complete source-accounting rows are unavailable in this report; aggregate input/graph totals are not inferred from the review subset.','')
+    review <- flagged
+    if(nrow(eligible) && complete_source && all(required %in% names(sources))) {
+        x <- filter(sources,chromosome_scale=='yes') |>
+            mutate(ratio=100*clip_retained_path_bp/source_bp,alert=retention_review=='yes',
+                   group=sub('_[0-9]+$','',sequence),group=if_else(str_detect(sequence,fixed('+')),sequence,group))
+        labels <- str_sort(unique(x$sequence),numeric=TRUE)
+        excluded <- setdiff(unique(sources$assembly),x$assembly)
+        x <- mutate(x,label=factor(sub('^chr','',sequence),sub('^chr','',labels)),
+                    id=factor(assembly,rev(sort(unique(assembly)))))
+        for(page in seq_len(ceiling(length(labels)/26))) {
+            block <- x |> filter(ceiling(as.integer(label)/26)==page)
+            chart <- ggplot(block,aes(label,id))+
+                geom_tile(aes(fill=ratio),colour='white')+
+                scale_fill_gradient(low='#e0efed',high='#005c61',limits=c(80,100),oob=scales::squish,na.value='#eeeeee')+
+                geom_tile(data=filter(block,alert),fill='#b44718',colour='white')+
+                geom_text(aes(label=if_else(is.na(ratio),'NA',sprintf('%.1f%%',ratio)),colour=alert|coalesce(ratio>=90,FALSE)),nudge_y=.14,size=3,fontface='bold')+
+                geom_text(aes(label=sprintf('%.1f',source_bp/1e6),colour=alert|coalesce(ratio>=90,FALSE)),nudge_y=-.17,size=2.8)+
+                scale_colour_manual(values=c('FALSE'='#18344a','TRUE'='white'))+guides(fill='none',colour='none')+
+                scale_y_discrete(drop=FALSE)+theme_minimal(base_size=12)+theme(panel.grid=element_blank(),axis.text.x=element_text(angle=45,hjust=1))+
+                labs(title='Chromosome-scale paths in the retained graph',subtitle='Top   CLIP path / input (%)        Bottom   Input length (Mb)        Orange   Flagged for review',x=NULL,y=NULL)
+            img <- sprintf('source_paths_%s_%d.png',taxid,page)
+            ggsave(file.path(out,img),chart,width=max(10,3+.54*n_distinct(block$label)),height=2.6+.52*n_distinct(x$id),dpi=150,bg='white',limitsize=FALSE)
+            result <- c(result,paste0('![Chromosome-scale path lengths](',img,')'),'')
+        }
+        result <- c(result,'Blank cells have no eligible record. NA means the path length was unavailable.','',
+            if(length(excluded)) paste('No chromosome-scale records for',paste(excluded,collapse=', ')),'')
+        review <- x |> semi_join(filter(x,alert),by=c('assembly','group')) |>
+            arrange(assembly,group,label) |> group_by(assembly,group) |>
+            group_modify(function(z,key) {
+                if(nrow(z)==1) return(z)
+                bind_rows(z,tibble(sequence=paste(key$group,'total'),source_bp=sum(z$source_bp),
+                    clip_retained_path_bp=sum(z$clip_retained_path_bp)))
+            }) |> ungroup()
+    }
     if(nrow(flagged)) result <- c(result,'**Source-representation review entries**','',
         paste0('Filtered list: chromosome-scale paths retained in CLIP but shorter than ',
             if(!is.null(audit$min_retained_fraction_screen)) sprintf('%.0f%%',100*audit$min_retained_fraction_screen) else 'the configured fraction',
-            ' of their input sequence length. This is not one selected haplotype or sequence per individual; every qualifying path is listed.'),'',
-        md_table(flagged |> transmute(Assembly=assembly,Sequence=sequence,
-            `Retained path / input (%)`=sprintf('%.1f',100*as.numeric(retained_path_fraction)))),'',
+            ' of their input sequence length. Related chromosome-scale fragments are included for context. Totals divide summed path lengths by summed input lengths. Composite records remain separate.'),'',
+        if(all(required %in% names(review))) md_table(review |> transmute(Assembly=assembly,Sequence=sequence,
+            'Input (Mb)'=sprintf('%.1f',as.numeric(source_bp)/1e6),'CLIP path (Mb)'=sprintf('%.1f',as.numeric(clip_retained_path_bp)/1e6),
+            'Path / input'=sprintf('%.1f%%',100*as.numeric(clip_retained_path_bp)/as.numeric(source_bp)))) else md_table(flagged |> select(assembly,sequence,retained_path_fraction)),'',
         'Retained-path ratios are review screens, not measurements of missing DNA. Other source-status findings remain in the full audit.','',
         link('All checked source sequences',paste0('../../pangenome/',taxid,'/representation/source_sequences.tsv')),'')
     result <- c(result,target('source_report.md'),'')
@@ -138,6 +179,7 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
         'Cells show distinct graph bp visited by paths with each chromosome label; labels can overlap. Component sizes and original path segments are retained in the evidence. Correspondence is descriptive, not an automatic error call.','',target('component_report.md'),'')
     if(available('read_qc_report.md')) result <- c(result,'### Sampled read-to-graph consistency','',
         figures('read_qc_report.md','read_qc_bases.png'),
+        if(nrow(reads)) md_table(reads |> transmute(Individual=sample,'Sampled reads'=reads,'Reads mapped'=sprintf('%.2f%%',100*mapped_reads/reads),'Matching bases'=sprintf('%.2f%%',100*matching_query_fraction))),'',
         'One whole-HiFi subset per contributing individual. Matching/substituted query bases are measured from alignment operations; insertions and clipping remain not paired. This is sampled consistency evidence, not independent graph validation or private-sequence absence.','',target('read_qc_report.md'),'')
     result <- c(result,'### Group comparisons','',
         figures('gretl_report.md','gretl_groups.png'),
@@ -158,7 +200,7 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
             if(use_band) 'The band describes subsets of the observed cohort, not a population or fitted-model confidence interval.' else 'Observed accumulation across the supplied biological units.','',
             target(if(use_band) 'variability_report.md' else 'sharing_figures.md'),'')
         result <- c(result,details('Additional sharing curves and descriptive growth fits',c(
-            figures('sharing_figures.md',exclude=c('sharing_partition.png',if(!use_band) 'growth.png' else character())),
+            figures('sharing_figures.md','sharing_histogram.png'),
             target('growth_model_report.md'),'',target('sharing_figures.md'))))
     }
     regional <- rows |> filter(basename(path) %in% c('regional_report.md','regional_figures.md'))
@@ -171,9 +213,10 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
     if(available('private_evidence_report.md')) result <- c(result,'### Private/accessory sequence support','',
         'Bounded, reproducibly selected windows and matched controls for the configured focal individuals. Full assemblies and available full-individual read databases supply evidence; graph membership and read non-detection do not establish novelty or absence.','',
         target('private_evidence_report.md'),'',details('Recovery and constituent read k-mer measurements by focal individual',figures('private_evidence_report.md')))
-    if(available('swave_pilot_report.md')) result <- c(result,'### Structural interpretation: bounded Swave scope','',
+    if(available('swave_pilot_report.md')) result <- c(result,'### Structural variation across the graph','',
+        str_subset(str_split(rows$content[basename(rows$path)=='swave_pilot_report.md'][[1]],'\n')[[1]],'^Scope |^Call types '),'',
         figures('swave_pilot_report.md'),
-        'Native split allele-call records from the declared GREF reference interval/site quota, not genome-wide independent events. Original path alleles, source sites with no split call and unique record/genotype join keys are retained. Exact breakpoints, complete cohort frequencies and read validation remain unassessed.','',target('swave_pilot_report.md'),'')
+        'Swave can emit multiple allele records per source site. Counts describe records rather than independent events. Original path alleles, source sites with no split call and unique record/genotype join keys are retained. Exact breakpoints, complete cohort frequencies and read validation remain unassessed.','',target('swave_pilot_report.md'),'')
     already_linked <- c('private_evidence_report.md','swave_pilot_report.md','pilot_report.md','source_report.md','component_report.md','read_qc_report.md','gretl_report.md','graph_qc_report.md','node_degree_report.md',
         'graph_evidence_report.md','comparison_report.md','sharing_report.md','sharing_figures.md',
         'variability_report.md','growth_model_report.md','regional_report.md','regional_figures.md')

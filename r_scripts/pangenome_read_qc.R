@@ -8,7 +8,7 @@ expected <- if(is.data.frame(scope$cases)) nrow(scope$cases) else length(scope$c
 if(length(files)!=expected) stop('Missing/extra current-cohort read-QC results')
 lines <- c('# Sampled HiFi read-to-graph QC','',paste0('Status: ',scope$status,'.'),'',
   sprintf('Mapper: %s. Biological CLIP GBZ SHA-256: `%s`.',scope$mapper,scope$gbz_sha256),'',
-  sprintf('One whole-read subset per contributing individual: %s reads; seed `%s`. Reads are selected by seeded read-ID hashes over the complete individual HiFi FASTQ. No haplotype duplication or Hi-C substitution.',scope$count,scope$seed),'',
+  sprintf('One whole-read subset per contributing individual: %s reads. Reads are selected by seeded read-ID hashes over the complete individual HiFi FASTQ. No haplotype duplication or Hi-C substitution.',scope$count),'',
   '| Individual | Input status | Reason |','| --- | --- | --- |')
 for(i in seq_len(nrow(status))) lines <- c(lines,sprintf('| %s | %s | %s |',status$sample[i],status$status[i],ifelse(is.na(status$reason[i]),'',status$reason[i])))
 versions <- data.frame(process='PANGENOME_READ_QC',tool=c('R','ggplot2','readr','jsonlite'),
@@ -34,10 +34,16 @@ if(length(files)) {
   if(any(accounting$fraction < -1e-10)) stop('Invalid base accounting')
   accounting$category <- factor(accounting$category,levels=c('Matching graph bases','Substitutions','Not paired'))
   theme_set(theme_bw(base_size=11)+theme(panel.grid.minor=element_blank(),legend.position='bottom'))
-  p <- ggplot(accounting,aes(sample,100*fraction,fill=category))+geom_col(width=.65,position=position_stack(reverse=TRUE))+coord_flip()+
-    scale_fill_manual(values=c('Matching graph bases'='#0072B2','Substitutions'='#E69F00','Not paired'='#BBBBBB'))+
-    labs(x=NULL,y='Share of all sampled query bases (%)',fill=NULL)
-  ggsave(file.path(root,'read_qc_bases.png'),p,width=10,height=max(3.6,.45*nrow(summary)+1.4),dpi=160)
+  summary$match_pct <- 100*summary$matching_query_fraction
+  left <- max(0,floor(min(summary$match_pct)-.25))
+  p <- ggplot(summary,aes(match_pct,sample))+
+    geom_segment(aes(x=left,xend=match_pct,yend=sample),colour='#a4d1cc',linewidth=1.5)+
+    geom_point(size=4,colour='#007873')+geom_text(aes(label=sprintf('%.2f%%',match_pct)),hjust=-.25,colour='#18344a')+
+    scale_x_continuous(expand=expansion(mult=c(.02,.16)),breaks=function(lim) {b=pretty(lim);b[b>=left & b<=100]})+
+    theme_minimal(base_size=12)+theme(panel.grid.minor=element_blank(),panel.grid.major.y=element_blank())+
+    labs(x='Matching bases as a percentage of all sampled read bases',y=NULL,title='HiFi read agreement with the graph',
+         subtitle=sprintf('%s reads per individual   /   %s   /   Expanded scale',scope$count,scope$mapper))
+  ggsave(file.path(root,'read_qc_bases.png'),p,bg='white',width=10,height=max(3.6,.45*nrow(summary)+1.4),dpi=160)
   footprints <- do.call(rbind,lapply(files,function(f)read_tsv(file.path(dirname(f),'read_qc_chromosomes.tsv'),show_col_types=FALSE)))
   stopifnot(all(abs(tapply(footprints$fraction,footprints$sample,sum)-1)<1e-10))
   write_tsv(footprints,file.path(root,'read_qc_chromosome_counts.tsv'))

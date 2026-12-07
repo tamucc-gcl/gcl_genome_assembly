@@ -30,8 +30,8 @@ def validate_swave(manifest,graph,vcf,ledger,taxid):
         raise ValueError('Swave cohort differs from current graph identity ledger')
     for member in m['members']:
         if sha(member['fasta'])!=member['sha256']:raise ValueError('Swave source assembly changed: '+member['id'])
-    if m['start']<0 or m['end']<=m['start'] or not 1<=m['limit']<=100:
-        raise ValueError('Swave requires an explicit bounded interval and quota 1..100')
+    if m.get('scope')!='whole_graph':
+        raise ValueError('Swave requires an explicit whole_graph manifest. Regenerate regional inputs before running.')
 
 
 def private_index(focals,out):

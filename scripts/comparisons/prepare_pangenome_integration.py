@@ -17,7 +17,10 @@ def load(path,name):
 
 def prepare(a):
     pipeline=Path(__file__).resolve().parents[2];project=a.project.resolve(strict=True);source=a.source.resolve(strict=True)
-    out=a.out.resolve();out.mkdir(parents=True,exist_ok=True)
+    out=a.out.resolve()
+    if project/'comparisons' not in out.parent.parents or source in out.parents or out.parent==source:
+        raise ValueError('Integration outputs must be isolated under comparisons')
+    out.mkdir(parents=True,exist_ok=True)
     recorded=json.loads((source/'provenance/run_provenance.json').read_text())['context']['parameters']
     helper=load(pipeline/'scripts/comparisons/prepare_integration_params.py','baseline_params')
     params=helper.prepare(source,pipeline/'nextflow.config',out/'baseline.json')
@@ -42,25 +45,25 @@ def prepare(a):
     for sample in samples:
         manifest=out/'private'/sample/'inputs.json';write(manifest,dict(original,focal=sample));private.append(dict(manifest=str(manifest)))
     s=load(pipeline/'scripts/comparisons/prepare_swave_pilot.py','swave_config')
-    s.configure(argparse.Namespace(source=source,taxid=a.taxid,out=out/'swave',chromosome=a.chromosome,start=a.start,end=a.end,limit=a.limit))
+    s.configure(argparse.Namespace(source=source,taxid=a.taxid,out=out/'swave',whole=True,chromosome=a.chromosome,start=a.start,end=a.end,limit=a.limit))
     configured=json.loads((out/'swave/params.json').read_text())
     optional=dict(private=private,swave=[dict(manifest=configured['swave_inputs'],source=configured['swave_source'])])
     write(out/'optional_inputs.json',optional)
     # This launcher exercises all accepted consumers; ordinary defaults stay optional.
-    params.update(outdir=str(source),run_pangenome=True,pangenome_validate_only=False,run_report=True,
+    params.update(outdir=str(out.parent/"results"),run_pangenome=True,pangenome_validate_only=False,run_report=True,
         pangenome_growth=True,pangenome_popstruct=True,pangenome_gretl=True,pangenome_read_qc=True,
         pangenome_private_evidence=True,pangenome_swave=True,pangenome_pangrowth=True,pangenome_pangrowth_ks='21',
         pangenome_optional_inputs=str(out/'optional_inputs.json'))
     reuse=project/'comparisons/read-qc-integration-01/inputs/read_qc_params.json'
     if reuse.is_file():
         handoff=json.loads(reuse.read_text())
-        params.update(handoff)
+        params.update({k:v for k,v in handoff.items() if k.startswith('pangenome_read_qc')})
     write(out/'params.json',params)
-    write(out/'scope.json',dict(production_output=str(source),taxid=a.taxid,private_focals=samples,
+    write(out/'scope.json',dict(baseline=str(source),comparison_output=params["outdir"],taxid=a.taxid,private_focals=samples,
         private_policy='Up to 50 1kb windows/class/assembly plus same-sequence core controls; full cohort targets and retained read databases',
-        swave=dict(chromosome=a.chromosome,start_0based=a.start,end_exclusive=a.end,maximum_sites=a.limit),pangrowth_ks=[21],
+        swave=dict(scope='whole_graph'),pangrowth_ks=[21],
         read_qc='Accepted pilot import when handoff is present, otherwise normal sampled mapping',
-        cache='Original project .nf/assembly session and work directory; no assembly or graph change requested'))
+        cache='Separate comparison session and work directory'))
 
 
 if __name__=='__main__':

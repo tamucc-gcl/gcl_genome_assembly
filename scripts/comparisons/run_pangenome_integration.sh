@@ -2,28 +2,31 @@
 set -euo pipefail
 [[ $# -eq 4 ]] || { echo 'Usage: run_pangenome_integration.sh PROJECT PRODUCTION_OUTPUT TAXID TEST_OUTPUT' >&2; exit 2; }
 project=$(realpath "$1");source=$(realpath "$2");taxid=$3
-mkdir -p "$4";run=$(realpath "$4")
+run=$(realpath -m "$4")
+[[ "$run" == "$project/comparisons/"* && "$run" != "$source" && "$run" != "$source/"* ]] || { echo 'Use an isolated comparisons directory' >&2; exit 2; }
+mkdir -p "$run/launch"
 pipeline="${GCL_PIPELINE_DIR:-$project/gcl_genome_assembly}"
 [[ -f "$pipeline/main.nf" ]] || { echo "Missing pipeline: $pipeline" >&2; exit 2; }
 module load nextflow/23.10.1 miniconda3
 export CONDA_CHANNEL_PRIORITY=flexible
-# Never overlap controllers using the production assembly launch session.
-mkdir -p "$project/.nf/assembly"
-exec 9>"$project/.nf/assembly/pangenome-integration.lock"
+# Never overlap controllers using the comparison launch session.
+mkdir -p "$run/launch"
+exec 9>"$run/launch/pangenome-integration.lock"
 flock -n 9 || { echo 'Another combined integration controller holds this lock' >&2; exit 2; }
-if [[ -f "$project/.nf/assembly/.nextflow.pid" ]] && kill -0 "$(cat "$project/.nf/assembly/.nextflow.pid")" 2>/dev/null; then
-    echo 'An existing production Nextflow controller is active; let it finish first' >&2; exit 2
+if [[ -f "$run/launch/.nextflow.pid" ]] && kill -0 "$(cat "$run/launch/.nextflow.pid")" 2>/dev/null; then
+    echo 'An existing comparison Nextflow controller is active; let it finish first' >&2; exit 2
 fi
 python3 "$pipeline/scripts/comparisons/prepare_pangenome_integration.py" \
     --project "$project" --source "$source" --taxid "$taxid" --out "$run/inputs"
 cp "$pipeline/scripts/comparisons/run_pangenome_integration.sh" "$run/inputs/launcher.sh"
-cd "$project/.nf/assembly"
+cd "$run/launch"
 for pass in first resume; do
     nextflow -log "$run/nextflow-${SLURM_JOB_ID:-local}-$pass.log" \
-        run "$pipeline/main.nf" -profile slurm -resume -w "$project/work" \
+        run "$pipeline/main.nf" -profile slurm -resume -w "$run/work" \
         -params-file "$run/inputs/params.json" \
         -with-trace "$run/trace-${SLURM_JOB_ID:-local}-$pass.tsv"
 done
+source="$run/results"
 python3 "$pipeline/py_scripts/validate_report.py" --root "$source" | tee "$run/report-validation.txt"
 python3 - "$run" "${SLURM_JOB_ID:-local}" <<'PY'
 import csv,json,sys

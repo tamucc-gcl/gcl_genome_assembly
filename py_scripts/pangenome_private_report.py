@@ -25,10 +25,10 @@ def report(manifest,windows,out):
     if len(kmers)!=n*sum(r['status']=='available' for r in m['reads']):raise ValueError('Incomplete read evidence matrix')
     table(out/'assembly_evidence.tsv',alignments)
     if kmers:table(out/'read_kmer_evidence.tsv',kmers)
-    text=f"""# Private and accessory sequence: bounded evidence pilot
+    text=f"""# Private and accessory sequence: sampled windows
 
 Focal individual: **{m['focal']}**. Cohort: {scope['haplotypes']} observed haplotypes from {scope['individuals']} individuals.
-This is a sampling and evidence test, not an estimate of validated novel sequence.
+These measurements describe sampled windows. They cannot establish novelty.
 
 ![Assembly sequence recovery](assembly_recovery.png)
 
@@ -45,7 +45,7 @@ H is the number of distinct observed haplotype carriers of a graph node; I is th
 
 Graph membership is checked against every bin of the accepted Panacus haplotype and individual bp histograms. Repeated path visits do not create additional carriers. [Observed haplotypes per individual](haplotype_availability.tsv).
 
-Select up to {m['quota']} windows per candidate class per focal assembly by seeded SHA-256 ranking (seed `{m['seed']}`). Windows are {m['window']} bp, nonoverlapping on a fixed grid within maximal runs of one membership class. This quota limits pilot cost; it does not rank biological importance. Short runs and run-end remainders are not sampled. Core controls are paired one-to-one within the same assembly, source sequence and length; missing controls are explicit. [Eligible and selected scope](sampling_scope.tsv), [missing controls](missing_controls.tsv), [region ledger](regions.tsv).
+Select up to {m['quota']} windows per candidate class per focal assembly by seeded SHA-256 ranking (seed `{m['seed']}`). Windows are {m['window']} bp, nonoverlapping on a fixed grid within maximal runs of one membership class. Sampling gives each class the same upper limit regardless of biological importance. Short runs and run-end remainders are not sampled. Core controls are paired one-to-one within the same assembly, source sequence and length; missing controls are explicit. [Eligible and selected scope](sampling_scope.tsv), [missing controls](missing_controls.tsv), [region ledger](regions.tsv).
 
 Coordinates are **0-based, half-open traversal offsets within the exact retained GFA path record**, not source FASTA coordinates. The record digest and orientation-correct query DNA are retained. FULL-only/clipped-out sequence is outside this graph's scope. Source assemblies are independently searched in full.
 
@@ -62,7 +62,7 @@ Each window uses distinct canonical ACGT k-mers (k and valid-position denominato
 
 Presence supports constituent sequence in an individual's full reads, not locus identity, adjacency or haplotype phase. Repeats can share these k-mers. Non-detection is not proof of absence: inspect the matched core controls and read availability. No copy-number normalization or automatic private/novel/repeat verdict is applied.
 
-Native PAFs, tool versions, index/mapping logs and sparse read counts are retained in the sibling `assemblies/` and `reads/` output folders. Query DNA is in `windows/windows/queries.fasta`. This pilot does not change the production graph or report.
+Native PAFs, tool versions, index/mapping logs and sparse read counts are retained in the sibling `assemblies/` and `reads/` output folders. Query DNA is in `windows/windows/queries.fasta`.
 """
     (out/'private_evidence_report.md').write_text(text)
 

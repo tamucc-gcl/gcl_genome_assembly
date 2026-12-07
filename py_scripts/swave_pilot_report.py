@@ -3,7 +3,9 @@ import argparse,csv,hashlib,json,re,shutil
 from pathlib import Path
 from swave_pilot import read_vcf,info,rows,table
 
-def collect(prepared,native,out,kind):
+def collect(prepared,native,out,kind,prefix=""):
+    from collections import defaultdict
+    by_site=defaultdict(list)
     out.mkdir(parents=True,exist_ok=True)
     for p in prepared.glob('*.tsv'):shutil.copyfile(p,out/p.name)
     shutil.copyfile(prepared/'scope.json',out/'scope.json')
@@ -11,21 +13,22 @@ def collect(prepared,native,out,kind):
         if p.is_file() and p.suffix in ('.vcf','.json','.log'):shutil.copyfile(p,out/p.name)
     events=[];genotypes=[]
     source_sites=rows(prepared/'site_ledger.tsv') if kind=='real' else []
+    ids={r['source_id'] for r in source_sites}
     columns=[]
     for line,v in read_vcf(native/'swave.sample_level.split.vcf'):
         if line.startswith('#CHROM'):columns=line.rstrip().split('\t')[9:]
         if v is None:
             continue
         index=len(events)+1;digest=hashlib.sha256(line.rstrip('\r\n').encode()).hexdigest()
-        key='E{:06d}_{}'.format(index,digest[:12])
+        key=prefix+'E{:06d}_{}'.format(index,digest[:12])
         parent=''
         if kind=='real':
-            matches=[r['source_id'] for r in source_sites if v[2].startswith(r['source_id']+'_')]
-            if len(matches)!=1:raise ValueError('Native call parent does not map uniquely to the retained source sites: '+v[2])
-            parent=matches[0]
+            parent=v[2].split('_',1)[0]
+            if parent not in ids:raise ValueError('Unrecognized source snarl '+v[2])
         meta=info(v[7]);events.append(dict(event_key=key,native_record_index=index,native_record_sha256=digest,source_parent_id=parent,chromosome=v[0],native_pos=int(v[1]),native_end=meta.get('END',''),native_id=v[2],native_type=meta.get('SVTYPE',''),
             native_filter=v[6],native_svlen=meta.get('SVLEN',''),native_BKPS=meta.get('BKPS',''),native_REF=v[3],native_ALT=v[4],
             native_AC=meta.get('AC',''),native_AN=meta.get('AN',''),native_AF=meta.get('AF',''),native_NS=meta.get('NS','')))
+        by_site[parent].append(events[-1])
         if len(v[9:])!=len(columns):raise ValueError('Native genotype columns differ from the VCF header')
         for column,gt in zip(columns,v[9:]):genotypes.append(dict(event_key=key,native_record_index=index,native_id=v[2],vcf_column=column,native_format=v[8],native_genotype=gt))
     fields=['event_key','native_record_index','native_record_sha256','source_parent_id','chromosome','native_pos','native_end','native_id','native_type','native_filter','native_svlen','native_BKPS','native_REF','native_ALT','native_AC','native_AN','native_AF','native_NS']
@@ -34,11 +37,12 @@ def collect(prepared,native,out,kind):
     if kind=='real':
         outcomes=[]
         for row in source_sites:
-            emitted=[r for r in events if r['source_parent_id']==row['source_id']]
+            emitted=by_site[row['source_id']]
             outcomes.append(dict(source_id=row['source_id'],chromosome=row['chromosome'],source_vcf_pos=row['source_vcf_pos'],
                 native_split_records=len(emitted),event_keys=','.join(r['event_key'] for r in emitted),native_types=','.join(sorted({r['native_type'] for r in emitted})),
                 status='native_split_records_emitted' if emitted else 'no_native_split_record'))
         table(out/'site_outcomes.tsv',outcomes,['source_id','chromosome','source_vcf_pos','native_split_records','event_keys','native_types','status'])
+    if prefix:return events,outcomes
     known=[]
     if kind=='known':
         for row in rows(prepared/'truth.tsv'):
@@ -74,8 +78,63 @@ This pilot selects at most {limit} eligible top-level raw sites, wholly within {
 Interchromosomal linkage, nested/whole-chromosome rearrangement recovery, read validation, nonhuman population accuracy and exhaustive cohort calling remain unassessed. Event count, native affected-length estimates and net sequence change are different quantities. Do not promote this pilot into the main graph report as validated genome-wide SV calls.
 ''')
 
+def whole(prepared,native,out):
+    from collections import Counter
+    plan=json.loads((prepared/'plan.json').read_text())
+    parts=plan['parts']
+    if {p.name for p in native.glob('calls_*')}!={'calls_'+k for k in parts}:
+        raise ValueError('Incomplete or unexpected Swave chromosome results')
+    out.mkdir(parents=True,exist_ok=True)
+    shutil.copyfile(prepared/'plan.json',out/'scope.json')
+    runtime={};types=Counter();summary=[];details=[];sizes=[]
+    names=['native_events','native_genotypes','site_outcomes','site_ledger','genotype_adaptation']
+    for key,chrom in sorted(parts.items()):
+        folder=out/key
+        events,outcomes=collect(prepared/key,native/('calls_'+key),folder,'real',key+'_')
+        meta=json.loads((folder/'native_run.json').read_text())
+        versions={k:meta[k] for k in ('source_revision','model_sha256','python','torch','numpy','pysam','opencv','matplotlib')}
+        if runtime and runtime!=versions:raise ValueError('Inconsistent Swave runtimes')
+        runtime=versions
+        if len(outcomes)!=plan['counts'][chrom]['eligible'] or any(e['chromosome']!=chrom for e in events):
+            raise ValueError('Swave chromosome or source-site count mismatch')
+        for name in names:
+            with (folder/(name+'.tsv')).open() as f,(out/(name+'.tsv')).open('a') as dest:
+                if dest.tell():next(f)
+                shutil.copyfileobj(f,dest)
+        counts=Counter(e['native_type'] for e in events)
+        types.update(counts)
+        for typ,n in sorted(counts.items()):
+            lengths=sorted(abs(int(e['native_svlen'])) for e in events if e['native_type']==typ and re.fullmatch(r'-?[0-9]+',e['native_svlen']))
+            sizes.append(dict(chromosome=chrom,call_type=typ,records=n,measured=len(lengths),
+                min_bp=min(lengths,default=''),max_bp=max(lengths,default='')))
+        details.append(f'| {chrom} | {len(outcomes):,} | {sum(bool(v["event_keys"]) for v in outcomes):,} | {len(events):,} | [Split VCF]({key}/swave.sample_level.split.vcf) · [Multiallelic VCF]({key}/swave.sample_level.vcf) · [Run]({key}/native_run.json) |')
+    (out/'native_run.json').write_text(json.dumps(runtime,indent=2))
+    fields=['chromosome','records_in_interval','eligible']+sorted({k for d in plan['counts'].values() for k in d if k.startswith('excluded_')})
+    for chrom,d in plan['counts'].items():
+        if sum(d.get(k,0) for k in fields[2:])!=d['records_in_interval']:raise ValueError('Unreconciled records for '+chrom)
+        summary.append(dict(chromosome=chrom,**{k:d.get(k,0) for k in fields[1:]}))
+        if not d.get('eligible'):details.append(f'| {chrom} | 0 | 0 | 0 | No eligible sites |')
+    table(out/'eligibility.tsv',summary,fields)
+    table(out/'type_sizes.tsv',sizes,['chromosome','call_type','records','measured','min_bp','max_bp'])
+    if not parts:table(out/'native_events.tsv',[],['event_key','native_type','native_filter','native_svlen'])
+    n=sum(r['eligible'] for r in summary)
+    lines=['# Structural variation across the graph','',
+        f'Scope covers {len(summary):,} reference sequences with raw records. Swave assessed {n:,} eligible top-level sites and emitted {sum(types.values()):,} split allele records.','',
+        'Call types — '+(', '.join(f'{k} {v:,}' for k,v in sorted(types.items())) or 'none'),'',
+        '![Affected lengths by call type](native_calls.png)','',
+        'The scan includes all raw GREF records. Eligibility requires a top-level site with at least one allele of 50 bp or longer, supported graph traversals and compatible genotype columns. The first occurrence of a repeated site identifier is retained per chromosome.','',
+        '[Eligibility and exclusion counts](eligibility.tsv) · [Counts and absolute lengths by chromosome and type](type_sizes.tsv) · [Scope](scope.json)','',
+        '| Reference sequence | Eligible sites | Sites with records | Split records | Evidence |','|---|---:|---:|---:|---|',*details,'']
+    if parts:
+        lines+=['[Site outcomes](site_outcomes.tsv) · [Events](native_events.tsv) · [Genotypes](native_genotypes.tsv) · [Source traversals](site_ledger.tsv) · [Genotype projection](genotype_adaptation.tsv)','',
+          'Join events and genotypes by event_key. A site without a split record is unresolved. REF and ALT in native output encode graph paths. Missing reference genotypes are preserved. Counts do not establish cohort frequencies. Absolute SVLEN describes affected length, not net sequence change.','']
+    lines+=['Nested rearrangements and interchromosomal linkage are outside this analysis. Breakpoints and read support have not been independently validated.']
+    (out/'swave_pilot_report.md').write_text(chr(10).join(lines)+chr(10))
+
 if __name__=='__main__':
     p=argparse.ArgumentParser(description=__doc__)
     for n in ('prepared','native','out'):p.add_argument('--'+n,type=Path,required=True)
-    p.add_argument('--kind',choices=['known','real'],required=True)
-    a=p.parse_args();collect(a.prepared,a.native,a.out,a.kind)
+    p.add_argument('--kind',choices=['known','real','whole'],required=True)
+    a=p.parse_args()
+    if a.kind=='whole':whole(a.prepared,a.native,a.out)
+    else:collect(a.prepared,a.native,a.out,a.kind)

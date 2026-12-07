@@ -16,7 +16,7 @@ for focal in 'AB':(root/f'private/{focal}.json').write_text(json.dumps(dict(pm,f
 upstream=os.environ['SWAVE_TEST_SOURCE']
 sys.argv=['setup_swave_pilot_checks.py',str(root/'swave'),upstream]
 runpy.run_path(str(repo/'tests/setup_swave_pilot_checks.py'),run_name='__main__')
-path=root/'swave/inputs.json';sm=json.loads(path.read_text());sm['taxid']='1'
+path=root/'swave/inputs.json';sm=json.loads(path.read_text());sm['taxid']='1';sm['scope']='whole_graph'
 with (root/'swave/ledger.tsv').open('w') as handle:
     writer=csv.DictWriter(handle,list(sm['members'][0]),delimiter='\t',lineterminator='\n');writer.writeheader();writer.writerows(sm['members'])
 sm['ledger_sha256']=sha(root/'swave/ledger.tsv');path.write_text(json.dumps(sm))
