@@ -133,14 +133,24 @@ def write_part(m,out,ref,groups,source_columns,header,selected,nodes,counts,whol
     reference=sequence[m['chromosome']];site_rows=[];gt_rows=[]
     for _,v,_,gts in selected:
         pos=int(v[1])-1
-        if reference[pos:pos+len(v[3])].upper()!=v[3].upper():raise ValueError('Raw VCF REF differs from audited source FASTA')
-        # Verify the usual untrimmed vg raw allele contract explicitly. Never use
-        # vcfwave/bcftools-normalized AT, where allele strings may have changed.
-        for allele,path in zip([v[3]]+v[4].split(','),info(v[7])['AT'].split(',')):
+        site=f'{v[0]}:{v[1]} ID={v[2]}'
+        if reference[pos:pos+len(v[3])].upper()!=v[3].upper():raise ValueError(f'{site}: raw VCF REF differs from audited source FASTA')
+        # vg deconstruct can omit the preceding base for equal-length substitutions.
+        # Require a single exact spelling convention across the entire record.
+        alleles=[v[3]]+v[4].split(',')
+        modes={'anchored'}
+        if len(set(map(len,alleles)))==1:modes.add('unanchored')
+        for index,(allele,path) in enumerate(zip(alleles,info(v[7])['AT'].split(','))):
             tokens=re.findall('[><][A-Za-z0-9]+',path)
             internal=''.join(nodes[t[1:]] if t[0]=='>' else rc(nodes[t[1:]]) for t in tokens[1:-1])
             anchor=(nodes[tokens[0][1:]] if tokens[0][0]=='>' else rc(nodes[tokens[0][1:]]))[-1]
-            if (anchor+internal).upper()!=allele.upper():raise ValueError('Raw AT/DNA anchoring contract differs; retain raw inputs for inspection')
+            spellings={'anchored':anchor+internal,'unanchored':internal}
+            allowed=sorted(modes)
+            modes={mode for mode in modes if spellings[mode].upper()==allele.upper()}
+            if not modes:
+                raise ValueError(f'{site}: AT/DNA mismatch allele={index} (0=REF) '
+                                 f'VCF_bp={len(allele)} internal_bp={len(internal)} '
+                                 f'allowed={allowed} boundaries={tokens[0]},{tokens[-1]}')
         site_rows.append(dict(source_id=v[2],chromosome=v[0],source_vcf_pos=v[1],reference_allele_bp=len(v[3]),alt_allele_bp=','.join(str(len(a)) for a in v[4].split(',')),LV=info(v[7]).get('LV',''),PS=info(v[7]).get('PS',''),AT=info(v[7])['AT']))
         gt_rows+=gts
     with open(out/'raw.selected.vcf','w') as f:f.write(''.join(header)+''.join('\t'.join(x[1])+'\n' for x in selected))

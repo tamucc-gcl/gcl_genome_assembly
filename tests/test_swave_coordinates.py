@@ -32,6 +32,19 @@ class Coordinates(unittest.TestCase):
             self.assertEqual(len(plan['parts']),7)
             self.assertEqual(plan['excluded_alternate_records'],2)
             self.assertEqual(rows(out/'alternate_coordinates.tsv'),[dict(coordinate='ins_10007_alt',reference='ins',records='2')])
+            control=next(line for line in text.splitlines() if line.startswith('control\t'))
+            fields=control.split('\t')
+            fields[1]=str(int(fields[1])+1)
+            fields[3]=fields[3][1:]
+            fields[4]=fields[4][1:]
+            unpadded='\t'.join(fields)
+            vcf.write_text(text.replace(control,unpadded))
+            prepare(manifest,here/'substitution',True)
+            self.assertIn(unpadded,(here/'substitution/part00000/raw.selected.vcf').read_text())
+            fields[4]=('C' if fields[4][0]=='A' else 'A')+fields[4][1:]
+            vcf.write_text(text.replace(control,'\t'.join(fields)))
+            with self.assertRaisesRegex(ValueError,'control:3001 .*allele=1'):
+                prepare(manifest,here/'bad_alt',True)
             for bad in ('unexpected','unknown_1_alt'):
                 vcf.write_text(text+record.replace('ins\t',bad+'\t',1)+'\n')
                 with self.assertRaisesRegex(ValueError,bad):
