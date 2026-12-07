@@ -24,7 +24,12 @@ def projection_skips(prepared, out):
     if not skipped or 'Swave call v1.6 successfully finished.' not in (out/'swave.log').read_text():
         raise ValueError('No confirmed Swave completion with isolated projection skips')
     with (prepared/'site_ledger.tsv').open() as handle:
-        sites = {r['source_id'] for r in csv.DictReader(handle, delimiter='\t')}
+        # Whole-graph AT traversals can exceed the CSV default of 128 KiB.
+        previous = csv.field_size_limit(2**31 - 1)
+        try:
+            sites = {r['source_id'] for r in csv.DictReader(handle, delimiter='\t')}
+        finally:
+            csv.field_size_limit(previous)
     if not skipped < sites:
         raise ValueError('Unknown skipped site or no assessable Swave sites remain')
     for name in ('swave.sample_level.vcf', 'swave.sample_level.split.vcf'):

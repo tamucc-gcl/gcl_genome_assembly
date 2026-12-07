@@ -3,6 +3,17 @@ import argparse,csv,hashlib,json,re,shutil
 from pathlib import Path
 from swave_pilot import read_vcf,info,rows,table
 
+def site_coordinates(path):
+    # Keep the full traversal in the copied ledger, not in the in-memory join.
+    previous = csv.field_size_limit(2**31 - 1)
+    try:
+        with path.open() as handle:
+            return [{key: row[key] for key in ('source_id','chromosome','source_vcf_pos')}
+                    for row in csv.DictReader(handle, delimiter='\t')]
+    finally:
+        csv.field_size_limit(previous)
+
+
 def collect(prepared,native,out,kind,prefix=""):
     from collections import defaultdict
     by_site=defaultdict(list)
@@ -12,7 +23,7 @@ def collect(prepared,native,out,kind,prefix=""):
     for p in native.iterdir():
         if p.is_file() and p.suffix in ('.vcf','.json','.log'):shutil.copyfile(p,out/p.name)
     events=[];genotypes=[]
-    source_sites=rows(prepared/'site_ledger.tsv') if kind=='real' else []
+    source_sites=site_coordinates(prepared/'site_ledger.tsv') if kind=='real' else []
     ids={r['source_id'] for r in source_sites}
     columns=[]
     for line,v in read_vcf(native/'swave.sample_level.split.vcf'):
