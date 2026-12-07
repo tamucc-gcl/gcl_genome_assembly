@@ -23,6 +23,15 @@ def prepare(manifest,out,whole=False):
     header=[];candidates=[];counts=Counter();seen_snarls=set();source_columns=None
     by_chrom={}
     if whole:
+        reference_names=set()
+        with open(ref['fasta']) as handle:
+            for line in handle:
+                if not line.startswith('>'):continue
+                name=line[1:].split()[0]
+                if name in reference_names:raise ValueError(f'Duplicate reference sequence {name!r}')
+                reference_names.add(name)
+        alternate=Counter()
+        if not reference_names:raise ValueError(f"Empty reference FASTA: {ref['fasta']}")
         for key in ('chromosome','start','end','seed','limit','selection'):
             m.pop(key,None)
     for line,v in (read_vcf(m['variants_raw']) if whole else source_records(m)):
@@ -33,6 +42,12 @@ def prepare(manifest,out,whole=False):
                 if set(source_columns)!=set(groups):raise ValueError('Raw VCF columns differ from audited graph aliases')
             continue
         if whole:
+            if v[0] not in reference_names:
+                match=re.fullmatch(r'(.+)_[0-9]+_alt',v[0])
+                if not match or match[1] not in reference_names:
+                    raise ValueError(f"Unknown GREF coordinate {v[0]!r} at POS {v[1]} in {m['variants_raw']}. No exact reference or recognized alternate in {ref['fasta']}")
+                alternate[v[0]]+=1
+                continue
             if v[0] not in by_chrom:by_chrom[v[0]]=(Counter(),[],set())
             counts,candidates,seen_snarls=by_chrom[v[0]]
         elif v[0]!=m['chromosome']:continue
@@ -60,9 +75,15 @@ def prepare(manifest,out,whole=False):
         rank=hashlib.sha256((m['seed']+'\0'+'\t'.join(v)).encode()).hexdigest();candidates.append((rank,v,adapted,gt_rows));counts['eligible']+=1
     if source_columns is None:raise ValueError('Missing raw VCF header')
     if whole:
+        table(out/'alternate_coordinates.tsv',
+              (dict(coordinate=k,reference=k.rsplit('_',2)[0],records=n) for k,n in alternate.items()),
+              ['coordinate','reference','records'])
         counts_by_chrom={c:dict(vals[0]) for c,vals in by_chrom.items()}
         jobs=[(f'part{i:05d}',c,vals[1]) for i,(c,vals) in enumerate(by_chrom.items()) if vals[1]]
-        (out/'plan.json').write_text(json.dumps(dict(counts=counts_by_chrom,parts={key:c for key,c,_ in jobs},
+        (out/'plan.json').write_text(json.dumps(dict(counts=counts_by_chrom,
+            alternate_coordinates=len(alternate),excluded_alternate_records=sum(alternate.values()),
+            raw_records=sum(alternate.values())+sum(c['records_in_interval'] for c in counts_by_chrom.values()),
+            parts={key:c for key,c,_ in jobs},
             source={k:m[k] for k in ('taxid','variant_gfa_sha256','variants_raw_sha256','reference_id')}),indent=2))
     else:
         selected=sorted(candidates,key=lambda x:x[0])[:m['limit']]
@@ -107,7 +128,7 @@ def write_part(m,out,ref,groups,source_columns,header,selected,nodes,counts,whol
                 if name==m['chromosome']:break
                 name=line[1:].split()[0];parts=[]
             elif name==m['chromosome']:parts.append(line.strip())
-    if name!=m['chromosome'] or not parts:raise ValueError('Declared chromosome absent from exact reference FASTA')
+    if name!=m['chromosome'] or not parts:raise ValueError(f"Missing or empty reference sequence {m['chromosome']!r} in {ref['fasta']}")
     sequence[m['chromosome']]=''.join(parts);fasta(out/'reference.fasta',sequence)
     reference=sequence[m['chromosome']];site_rows=[];gt_rows=[]
     for _,v,_,gts in selected:
