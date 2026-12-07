@@ -31,12 +31,13 @@ process PANGENOME_SWAVE_NATIVE {
     input:
     tuple val(taxid),val(part),path(prepared),path(source)
     path helper
+    path runner
     output:
     tuple val(taxid),path("calls_${part}")
     script:
     """
     export PYTHONDONTWRITEBYTECODE=1 PYTHONHASHSEED=0
-    python3 '${helper}' run --source '${source}' --prepared '${prepared}' --out calls_${part} --threads ${task.cpus}
+    python3 '${runner}' --source '${source}' --prepared '${prepared}' --out calls_${part} --threads ${task.cpus}
     """
 }
 
@@ -96,7 +97,7 @@ workflow PANGENOME_SWAVE {
     PANGENOME_SWAVE_NATIVE(PANGENOME_SWAVE_REGION_INPUTS.out.combine(manifests,by:0).flatMap { taxid,prepared,p,members,source ->
         def plan=new groovy.json.JsonSlurper().parseText(prepared.resolve('plan.json').text)
         plan.parts.keySet().sort().collect { part -> tuple(taxid,part,prepared.resolve(part),source) }
-    },helper)
+    },helper,file("${repo}/py_scripts/swave_chromosome.py"))
     PANGENOME_SWAVE_REPORT(PANGENOME_SWAVE_REGION_INPUTS.out.combine(PANGENOME_SWAVE_NATIVE.out.toList().map { [all:it] })
         .map { taxid,prepared,bundle -> tuple(taxid,prepared,bundle.all.findAll { it[0]==taxid }.collect { it[1] }.sort { it.name }) },
         file("${repo}/py_scripts/swave_pilot_report.py"),helper,file("${repo}/r_scripts/swave_pilot.R"))

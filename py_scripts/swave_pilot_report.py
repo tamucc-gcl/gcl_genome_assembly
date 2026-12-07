@@ -35,12 +35,15 @@ def collect(prepared,native,out,kind,prefix=""):
     table(out/'native_events.tsv',events,fields)
     table(out/'native_genotypes.tsv',genotypes,['event_key','native_record_index','native_id','vcf_column','native_format','native_genotype'])
     if kind=='real':
+        skipped=set(json.loads((native/'native_run.json').read_text()).get('projection_skips',[]))
+        if not skipped.issubset(ids) or skipped.intersection(by_site):
+            raise ValueError('Unknown skipped site or conflicting emitted record')
         outcomes=[]
         for row in source_sites:
             emitted=by_site[row['source_id']]
             outcomes.append(dict(source_id=row['source_id'],chromosome=row['chromosome'],source_vcf_pos=row['source_vcf_pos'],
                 native_split_records=len(emitted),event_keys=','.join(r['event_key'] for r in emitted),native_types=','.join(sorted({r['native_type'] for r in emitted})),
-                status='native_split_records_emitted' if emitted else 'no_native_split_record'))
+                status='unassessed_projection_error' if row['source_id'] in skipped else 'native_split_records_emitted' if emitted else 'no_native_split_record'))
         table(out/'site_outcomes.tsv',outcomes,['source_id','chromosome','source_vcf_pos','native_split_records','event_keys','native_types','status'])
     if prefix:return events,outcomes
     known=[]
@@ -91,6 +94,7 @@ def whole(prepared,native,out):
         alt_records=sum(int(r['records']) for r in csv.DictReader(stream,delimiter='\t'))
     if alt_records!=plan['excluded_alternate_records'] or alt_records+sum(r['records_in_interval'] for r in plan['counts'].values())!=plan['raw_records']:
         raise ValueError('Reference and alternate records do not reconcile with the raw VCF')
+    failures=[]
     runtime={};types=Counter();summary=[];details=[];sizes=[]
     names=['native_events','native_genotypes','site_outcomes','site_ledger','genotype_adaptation']
     for key,chrom in sorted(parts.items()):
@@ -106,6 +110,7 @@ def whole(prepared,native,out):
             with (folder/(name+'.tsv')).open() as f,(out/(name+'.tsv')).open('a') as dest:
                 if dest.tell():next(f)
                 shutil.copyfileobj(f,dest)
+        failures.extend(r for r in outcomes if r['status']=='unassessed_projection_error')
         counts=Counter(e['native_type'] for e in events)
         types.update(counts)
         for typ,n in sorted(counts.items()):
@@ -122,10 +127,12 @@ def whole(prepared,native,out):
     table(out/'eligibility.tsv',summary,fields)
     table(out/'type_sizes.tsv',sizes,['chromosome','call_type','records','measured','min_bp','max_bp'])
     if not parts:table(out/'native_events.tsv',[],['event_key','native_type','native_filter','native_svlen'])
+    table(out/'unassessed_sites.tsv',failures,['source_id','chromosome','source_vcf_pos','native_split_records','event_keys','native_types','status'])
     n=sum(r['eligible'] for r in summary)
     lines=['# Structural variation across the graph','',
-        f'Scope covers {len(summary):,} reference sequences with raw records. Swave assessed {n:,} eligible top-level sites and emitted {sum(types.values()):,} split allele records.','',
+        f'Scope covers {len(summary):,} reference sequences with raw records. Of {n:,} eligible top-level sites, {len(failures):,} were unassessed due to projection errors. Swave emitted {sum(types.values()):,} split allele records.','',
         f"Of {plan['raw_records']:,} raw records, {alt_records:,} use {plan['alternate_coordinates']:,} graph-derived alternate coordinates. These lack an assembly reference sequence for Swave and were excluded. [Alternate coordinate counts](alternate_coordinates.tsv)",'',
+        '[Unassessed sites and coordinates](unassessed_sites.tsv). These sites provide no evidence for presence or absence.','',
         'Call types — '+(', '.join(f'{k} {v:,}' for k,v in sorted(types.items())) or 'none'),'',
         '![Affected lengths by call type](native_calls.png)','',
         'The scan includes all raw GREF records. Eligibility requires an exact assembly reference coordinate, a top-level site with at least one allele of 50 bp or longer, supported graph traversals and compatible genotype columns. The first occurrence of a repeated site identifier is retained per chromosome.','',
