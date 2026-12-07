@@ -1,5 +1,22 @@
 # Combined pangenome consumers: local acceptance, 2026-12-04
 
+## Production follow-up — 2026-12-07
+
+Controller 1582288 completed all five private window scans, fifty assembly
+searches, twenty-five read-database queries and the other enabled graph consumers,
+then stopped while staging software-version sources. Gretl's version output is a
+list of paths; collecting channel emissions directly left a nested list in the
+collector's path input. `RUN_PROVENANCE` now flattens incoming version bundles
+before deduplicating, sorting and staging them. This changes metadata collection
+only and does not change the analysis producers or their cache inputs.
+
+The real production collector regression now covers nested bundles, duplicate
+paths, a path containing spaces, ordinary single-path emissions and an empty
+channel. Source cardinality and zero version-record issues are checked. The
+combined consumer fixture also supplies a Gretl-shaped bundle alongside actual
+optional-consumer version outputs and routes the collected provenance into the
+main report. Full CREST publication/report review remains pending.
+
 Implemented in the normal `PANGENOME` workflow: optional bounded private/accessory
 evidence, bounded native Swave and whole-CLIP Pangrowth. Existing ODGI/MultiQC,
 Panacus, Gretl, components and sampled read-QC consumers remain in place. The main

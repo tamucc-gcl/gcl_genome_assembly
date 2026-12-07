@@ -25,6 +25,8 @@ runpy.run_path(str(repo/'tests/setup_pangrowth_pilot_checks.py'),run_name='__mai
 sys.argv=['setup_main_report_checks.py',str(root/'report'),'disabled']
 (root/'report').mkdir(exist_ok=True)
 runpy.run_path(str(repo/'tests/setup_main_report_checks.py'),run_name='__main__')
+for tool,name in [('gretl','gretl_versions.tsv'),('R','plot_versions.tsv'),('odgi','prepare_versions.tsv')]:
+    (root/'report/main-report-fixtures'/name).write_text('process\ttool\tversion\nGRETL_FIXTURE\t'+tool+'\tfixture\n')
 (root/'check.config').write_text(f'''conda.enabled=false
 singularity.enabled=false
 docker.enabled=false
@@ -50,9 +52,9 @@ params.run_final_contact_maps=false
 process {{ executor='local'; withName:'.*' {{ cpus=1; memory='2 GB';scratch=false;errorStrategy='terminate';beforeScript='export PATH={os.environ['PATH']}' }}
 withName:'.*PANGENOME_SWAVE_NATIVE' {{ beforeScript='export PATH={os.environ['SWAVE_TEST_NATIVE_BIN']}:/usr/bin:/bin' }} }}
 ''')
-for name in ['py_scripts','r_scripts','assets']:
+for name in ['py_scripts','r_scripts','assets','modules','workflows','functions','environments','nextflow.config']:
     link=root/name
-    if not link.exists():link.symlink_to(repo/name,target_is_directory=True)
+    if not link.exists():link.symlink_to(repo/name,target_is_directory=(repo/name).is_dir())
 entry=(repo/'tests/pangenome_optional_checks.nf').read_text()
 for folder in ['modules','workflows']:
     entry=entry.replace("'../"+folder+'/',"'"+str(repo/folder)+'/')

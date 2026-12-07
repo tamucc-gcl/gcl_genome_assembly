@@ -27,7 +27,7 @@ import csv,re,sys
 from pathlib import Path
 root=Path(sys.argv[1])
 with (root/'resume.tsv').open() as f:rows=list(csv.DictReader(f,delimiter='\t'))
-native=[r for r in rows if not r['name'].startswith('MAIN_REPORTING:')]
+native=[r for r in rows if not r['name'].startswith(('MAIN_REPORTING:','RUN_PROVENANCE:'))]
 assert native and all(r['status']=='CACHED' for r in native),[(r['name'],r['status']) for r in native if r['status']!='CACHED']
 for report in (root/'results/pangenome').rglob('*.md'):
     for target in re.findall(r'!?\[[^\]]*\]\(([^)]+)\)',report.read_text()):
@@ -36,4 +36,8 @@ hub=root/'results/reports/main/pangenome_1.md'
 for target in re.findall(r'!?\[[^\]]*\]\(([^)]+)\)',hub.read_text()):
     if not re.match(r'^(?:https?:|#)',target):assert (hub.parent/target).is_file(),target
 print('PASS:',len(native),'consumer tasks cached; current-run main report regenerated; every optional detail/main graph report link resolves')
+import json
+provenance=json.loads((root/'results/provenance/run_provenance.json').read_text())
+assert len(provenance['sources'])==6 and provenance['issues']==0,provenance
+print('PASS: mixed optional version outputs and Gretl-shaped bundle reach provenance/main report with six unique sources and zero issues')
 PY

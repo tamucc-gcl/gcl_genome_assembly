@@ -4,6 +4,7 @@ include { PANGENOME_SWAVE } from '../modules/pangenome_swave.nf'
 include { PANGENOME_PANGROWTH } from '../modules/pangenome_pangrowth.nf'
 include { MAIN_REPORTING } from '../workflows/main_report.nf'
 include { PANGENOME } from '../workflows/pangenome.nf' // Parse the normal production wiring too.
+include { RUN_PROVENANCE } from '../workflows/run_provenance.nf'
 
 workflow {
     def root=file(params.integration_test_root)
@@ -22,11 +23,15 @@ workflow {
     graph=PANGENOME_PRIVATE_EVIDENCE.out.report.mix(PANGENOME_SWAVE.out.report,PANGENOME_PANGROWTH.out.report)
     def no=file("${projectDir}/../assets/NO_REPORT_INPUT")
     def fixtures=file("${root}/report/main-report-fixtures")
+    version_sources=PANGENOME_PRIVATE_EVIDENCE.out.versions
+        .mix(PANGENOME_SWAVE.out.versions,PANGENOME_PANGROWTH.out.versions,
+            Channel.of(['gretl_versions.tsv','plot_versions.tsv','prepare_versions.tsv'].collect { file("${fixtures}/${it}") }))
+    RUN_PROVENANCE(version_sources)
     ch_empty=Channel.empty()
     MAIN_REPORTING(Channel.value(file("${fixtures}/eligibility.json")),Channel.value([[sample:'sample',status:'accepted',expected:2,reason:'Fixture']]),
         Channel.fromList(['hap1','hap2'].collect { tuple([id:'sample_'+it],file("${fixtures}/sample_${it}.name_map.tsv")) }),ch_empty,ch_empty,
         Channel.value(no),Channel.value([no]),graph,ch_empty,ch_empty,ch_empty,ch_empty,ch_empty,ch_empty,ch_empty,ch_empty,ch_empty,ch_empty,ch_empty,ch_empty,
-        Channel.value([[sample:'sample',hifi:true,hic:false,shortread:false]]),ch_empty,Channel.value([no]),ch_empty,ch_empty)
+        Channel.value([[sample:'sample',hifi:true,hic:false,shortread:false]]),ch_empty,RUN_PROVENANCE.out.files,ch_empty,ch_empty)
     MAIN_REPORTING.out.report.view { p ->
         hub=file("${p.parent}/reports/main/pangenome_1.md").text
         assert hub.contains('Completed; bounded region and sites')

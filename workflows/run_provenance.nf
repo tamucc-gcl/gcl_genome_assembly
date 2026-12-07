@@ -4,7 +4,9 @@ workflow RUN_PROVENANCE {
     take:
     versions
     main:
-    sources=versions.toList().map { files -> files.unique { it.toString() }.sort { it.toString() } }
+    // Glob outputs can emit lists of paths (e.g. Gretl's three version files).
+    // Normalize them before collection, deduplication and numbered staging.
+    sources=versions.flatten().toList().map { files -> files.unique { it.toString() }.sort { it.toString() } }
     def catalogs=[file("${projectDir}/nextflow.config"),file("${projectDir}/main.nf")]+
         file("${projectDir}/environments/*.{yaml,yml}")+file("${projectDir}/modules/*.nf")+file("${projectDir}/workflows/*.nf")+
         file("${projectDir}/functions/*.nf")+file("${projectDir}/py_scripts/*.py")+file("${projectDir}/r_scripts/*.R")
