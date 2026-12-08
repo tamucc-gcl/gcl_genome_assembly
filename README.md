@@ -69,6 +69,14 @@ The combined regional evidence figure and the placement-confidence figure both r
 per-library junction contact maps are separate. The interactive QC rankings HTML remains
 available. Disabled analyses do not create empty report sections.
 
+The **Needs attention** section groups outstanding decisions, review recommendations
+and observations. Its counts refer to grouped findings. Individual entries are in
+`reports/main/needs_attention.tsv` and per-assembly statuses in `reports/main/review_matrix.tsv`.
+An OK cell means the configured checks returned no flag. Quality and Hi-C checks
+measure output availability. Compare the underlying measurements within species
+and read types. Earlier FCS recommendations and final audit findings are separate.
+Off, N/A and ? indicate disabled, out of scope and unavailable checks respectively.
+
 Core pangenome outputs include construction/identity audits, sequence accounting,
 sharing/growth, regional attribution, descriptive comparisons and variant export audits.
 Graph representation flags are not automatic assembly-edit recommendations. Biological

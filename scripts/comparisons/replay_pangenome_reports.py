@@ -159,6 +159,10 @@ def replay(project,taxid,task,prepared):
     tail = re.sub(r'^(Call types .+|!\[.*\]\(native_calls.png\))\n','',tail,flags=re.M)
     (sv/'swave_pilot_report.md').write_text((sv/'sv_summary.md').read_text()+'\n## Reference and site accounting\n\n'+tail)
     for entry in spec['artifacts']:
+        if entry['type']=='contamination' and entry['id']!='overview':
+            entry['content']=(baseline/entry['path']).parent.joinpath('report/cohort_summary.tsv').read_text()
+        if entry['path'].endswith('/swave_pilot_report.md'):
+            entry['unassessed']=len(list(rows(calls/'unassessed_sites.tsv')))
         if not entry['path'].startswith(str(sub)+'/'):
             continue
         path = root/entry['path']
@@ -177,7 +181,7 @@ def replay(project,taxid,task,prepared):
     subprocess.run(['Rscript',Path('generate_main_report.R').absolute(),spec_path],cwd=root,check=True)
     hub = (root/'reports/main'/f'pangenome_{taxid}.md').read_text()
     main = (root/'assembly_report.md').read_text()
-    for name in ['sv_density.png','haplotype_pcoa.png','Matching HiFi bases']:
+    for name in ['sv_density.png','haplotype_pcoa.png','Matching HiFi bases','## Needs attention','review_matrix.tsv','needs_attention.tsv']:
         if name not in main:
             raise ValueError('Missing assembly highlight: '+name)
     for name in ['All source sequences','cohort_support.png','read_qc_bases.png','growth_variability.png',

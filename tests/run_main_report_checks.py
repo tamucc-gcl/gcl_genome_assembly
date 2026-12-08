@@ -127,6 +127,22 @@ def run(rscript,root,case,actual=None):
             v.write_text(json.dumps(dict(exact_parent_reconstruction=True,selected_actions=[dict(zip(columns,row)) for row in decision_rows])))
     if case=='reviewed':
         artifacts.append(dict(type='contamination',id='contig',path='assembly/contig/decontam/contamination_report.md'))
+    if case=='two_species':
+        records[1].update(sample='second',taxid='2')
+        data['linear_references'].append(dict(id='sample_hap2',taxid='2'))
+        for i,record in enumerate(records,1):
+            record['graph_member']=True
+            artifacts.extend([dict(type='pangenome',id=str(i),path=f'pangenome/{i}/representation/source_report.md',content='Source report'),
+                dict(type='graph_review_rows',id=str(i),path=f'pangenome/{i}/representation/source_sequences.tsv',
+                    content='assembly\tsequence\tsource_bp\tclip_retained_path_bp\tretained_path_fraction\tretention_review\n'
+                    f'sample_hap{i}\tchr1_1\t1000\t500\t0.5\tyes\n')])
+        eligibility.write_text(json.dumps(data))
+        expected=[dict(sample=x['sample'],status='accepted',expected=1,reason='Accepted') for x in records]
+        decisions=empty;verifications=[empty];qc=empty
+    if case=='final_audit':
+        artifacts.append(dict(type='contamination',id='final',path='assembly/final/decontam/contamination_report.md',
+            content='assembly\tstage\tfcs_status\tadaptor_status\taudit_status\tfcs_actions\tfcs_review_actions\tadaptor_actions\n'
+                    'sample_hap1\tfinal\tcompleted\tcompleted\tREVIEW / CLEANUP REQUIRED\t1\t1\t0\n'))
     if case in ('graph_qc','graph_qc_legacy'):
         for name,folder,images in [('gretl_report.md','qc/gretl',['gretl_groups.png','gretl_heatmap.png']),
             ('node_degree_report.md','qc/degree',['node_degree.png']),('sharing_figures.md','figures',['growth.png']),
@@ -166,6 +182,11 @@ def run(rscript,root,case,actual=None):
             comparison_mode=controls['pairwise_alignment_mode'],graph_enabled=controls['run_pangenome'],graph_validate_only=controls['pangenome_validate_only'],
             contact_maps_enabled=controls['run_final_contact_maps'],contact_resolutions=controls['hic_plot_resolutions'],
             samples=[dict(sample=s,hifi=True,hic=True,shortread=False) for s in sorted({r['sample'] for r in data['assemblies']})])
+    if case=='disabled':
+        spec['run'].update(contract_enabled=True,qc_mode='none',graph_enabled=False,painting_enabled=False,final_fcs_enabled=False)
+    if case=='graph_qc':
+        next(r for r in artifacts if r['path'].endswith('swave_pilot_report.md'))['unassessed']=1
+    if case=='final_audit':spec['run']['final_fcs_enabled']=True
     if case=='missing_outputs':spec['run'].update(contract_enabled=True,qc_mode='none',comparisons_enabled=True,comparison_mode='within_sample')
     path=out/'spec.json';path.write_text(json.dumps(spec))
     env=dict(os.environ,TZ='UTC');env['PATH']=str(Path(rscript).parent)+os.pathsep+env['PATH']
@@ -173,6 +194,20 @@ def run(rscript,root,case,actual=None):
     (out/'renderer.log').write_text(result.stdout)
     assert result.returncode==0,result.stdout
     text=(out/'assembly_report.md').read_text()
+    matrix=list(csv.DictReader((out/'reports/main/review_matrix.tsv').open(),delimiter='\t'))
+    assert len(matrix)==len(names) and text.count('## Needs attention')==1
+    if case=='two_species':
+        assert 'Observations 2' in text and text.count('[Compare paths]')==2
+        assert all(x['Graph']=='Note' for x in matrix)
+        print('PASS',case,flush=True)
+        return
+    if case=='final_audit':
+        assert [x['Final FCS'] for x in matrix]==['Review','Action']
+        assert 'Action required 1' in text and 'Review recommended 1' in text
+    if case=='disabled':assert all(set(v for k,v in x.items() if k!='Assembly')=={'Off'} for x in matrix)
+    if case=='graph_qc':assert 'Sites unassessed after projection errors 1' in text
+    if case=='first_pass':assert matrix[0]['Chimeras']=='Action'
+    if case=='no_recovery':assert 'Inspect recovery' in text
     if case in ('graph_qc','graph_qc_legacy'):
         hub=(out/'reports/main/pangenome_1.md').read_text()
         assert '## Overview' in hub and '## Graph QC and input representation' in hub
@@ -260,7 +295,7 @@ def run(rscript,root,case,actual=None):
             if row['metric']=='N50':value/=1e6
             assert math.isclose(float(row['measurement']),value,rel_tol=1e-12), 'Report changed the metric: '+str(row)
         if case=='reviewed':
-            assert 'Cut applied and verified' in text and '## Needs attention' not in text
+            assert 'Cut applied and verified' in text and '## Needs attention' in text
         if case=='first_pass':assert 'Review pending' in text and '## Needs attention' in text
         if case=='deferred':assert 'Review deferred' in text and '## Needs attention' in text
         if case=='wrong_fingerprint':assert 'Cut selected; verification needed' in text and 'Cut applied and verified' not in text
@@ -317,6 +352,7 @@ def run(rscript,root,case,actual=None):
         completeness=list(csv.DictReader((out/'reports/main/report_completeness.tsv').open(),delimiter='\t'))
         assert not any(r['Status']=='MISSING' for r in completeness),[r for r in completeness if r['Status']=='MISSING']
         attention=list(csv.DictReader((out/'reports/main/needs_attention.tsv').open(),delimiter='\t'))
+        attention=[r for r in attention if r['Area']=='Pangenome graph']
         assert len(attention)==5
         assert all('CPla' not in r['Item'] for r in attention)
         assert any('Sde-CTlk_104_hap2 / chr9_1'==r['Item'] and '48.9%' in r['Issue'] for r in attention)
@@ -344,5 +380,5 @@ def run(rscript,root,case,actual=None):
 if __name__=='__main__':
     p=argparse.ArgumentParser();p.add_argument('rscript');p.add_argument('--actual-root',type=Path)
     a=p.parse_args();root=Path(__file__).resolve().parents[1]/'comparisons/main-report-validation'
-    for case in ['graph_qc','graph_qc_legacy','reviewed','first_pass','deferred','wrong_fingerprint','manual_additions','no_recovery','primary','unplaced','missing_combined','missing_outputs','disabled']:run(a.rscript,root,case)
+    for case in ['two_species','final_audit','graph_qc','graph_qc_legacy','reviewed','first_pass','deferred','wrong_fingerprint','manual_additions','no_recovery','primary','unplaced','missing_combined','missing_outputs','disabled']:run(a.rscript,root,case)
     if a.actual_root:run(a.rscript,root,'accepted_run',a.actual_root.resolve())

@@ -273,6 +273,7 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
     result
 }
 artifact_rows <- if(length(spec$artifacts)) bind_rows(lapply(spec$artifacts,as_tibble)) else tibble(type=character(),id=character(),path=character(),note=character())
+if(!'content' %in% names(artifact_rows)) artifact_rows$content <- rep(NA_character_,nrow(artifact_rows))
 if(!'note' %in% names(artifact_rows)) artifact_rows$note <- ''
 artifacts <- artifact_rows |> distinct(type,id,path,.keep_all=TRUE) |> arrange(type,id,path)
 write_tsv(artifacts |> select(type,id,path,note),file.path(out,'artifact_registry.tsv'))
@@ -297,8 +298,9 @@ assembly_lengths <- names_data |> group_by(assembly) |>
     mutate(chromosome_assigned_percent=100*chromosome_assigned_bp/assembly_bp)
 write_tsv(assembly_lengths,file.path(out,'assembly_lengths.tsv'))
 
-md <- c('# Genome assembly results','',paste0(nrow(assemblies),' finalized assemblies from ',n_distinct(assemblies$sample),' individuals.'),'')
-attention <- tibble(Area=character(),Item=character(),Issue=character(),Details=character())
+md <- c('# Genome assembly results','',paste0(nrow(assemblies),if(nrow(assemblies)==1) ' finalized assembly from ' else ' finalized assemblies from ',n_distinct(assemblies$sample),if(n_distinct(assemblies$sample)==1) ' individual.' else ' individuals.'),'')
+graph_records <- list()
+attention <- tibble(Assembly=character(),Area=character(),Item=character(),Issue=character(),Details=character())
 sample_capabilities <- if(length(spec$run$samples)) bind_rows(lapply(spec$run$samples,as_tibble)) else tibble(sample=character(),hifi=logical(),hic=logical(),shortread=logical())
 qc <- optional_tsv(spec$qc)
 if(nrow(qc)>0) {
@@ -558,7 +560,7 @@ if(nrow(review)>0) {
     }) |> ungroup()
     write_tsv(events,file.path(out,'assembly_decisions.tsv'))
     pending <- events |> filter(!status %in% c('Cut applied and verified','Retained by review'))
-    if(nrow(pending)>0) attention <- bind_rows(attention,pending |> transmute(Area='Assembly join decisions',Item=paste(assembly,event_id),Issue=status,
+    if(nrow(pending)>0) attention <- bind_rows(attention,pending |> transmute(Assembly=assembly,Area='Assembly join decisions',Item=paste(assembly,event_id),Issue=status,
         Details=link(chromosomes,'reports/main/decisions.md')))
     md <- c(md,'## Assembly decisions and changes','',
         'These decisions describe joins in the original pre-finishing assemblies. A retained join is a recorded review choice, not proof of a biological rearrangement.','',
@@ -586,7 +588,7 @@ if(nrow(expected)>0) {
     outcomes <- outcomes |> arrange(sample)
     exceptions <- outcomes |> filter(outcome!='Finalized')
     incomplete <- exceptions |> filter(status=='accepted')
-    if(nrow(incomplete)>0) attention <- bind_rows(attention,incomplete |> transmute(Area='Assembly completion',Item=sample,Issue='Assembly incomplete',Details=reason))
+    if(nrow(incomplete)>0) attention <- bind_rows(attention,incomplete |> transmute(Area='Assembly completion',Item=sample,Issue=paste(observed,'of',expected,'assemblies finalized'),Details=link('Check assembly outcomes','#assembly-outcomes-and-files')))
     md <- c(md,'## Assembly outcomes and files','',
         paste0(nrow(outcomes),' supplied individuals: ',sum(outcomes$outcome=='Finalized'),' finalized',
                if(nrow(exceptions)>0) paste0('; ',nrow(exceptions),' skipped or incomplete') else '', '.'),'')
@@ -634,11 +636,12 @@ if(nrow(graph)>0) {
         review_audit <- artifacts |> filter(type=='graph_review_audit',id==.env$taxid)
         sources <- if(nrow(review_rows)>0) read_tsv(I(review_rows$content[[1]]),show_col_types=FALSE) else tibble()
         flagged <- sources
+        graph_records[[as.character(taxid)]] <- sources
         if(nrow(flagged)>0) {
             flagged <- flagged |> filter(retention_review=='yes')
             cutoff <- if(nrow(review_audit)>0) fromJSON(review_audit$content[[1]])$min_retained_fraction_screen else NULL
             cutoff_text <- if(length(cutoff)==1) paste0(' (review screen: <',sprintf('%.0f%%',100*cutoff),')') else ' (flagged by source audit)'
-            attention <- bind_rows(attention,flagged |> transmute(Area='Pangenome graph',Item=paste(assembly,sequence,sep=' / '),
+            attention <- bind_rows(attention,flagged |> transmute(Assembly=assembly,Sequence=sequence,Cohort=as.character(.env$taxid),Area='Pangenome graph',Item=paste(assembly,sequence,sep=' / '),
                 Issue=paste0('Graph path-length screen: ',if_else(is.na(retained_path_fraction),'length unavailable',sprintf('%.1f%% of input sequence length',100*retained_path_fraction)),cutoff_text),
                 Details=link('Review graph representation and mapping evidence',paste0('pangenome/',taxid,'/representation/source_report.md'))))
         } else if(nrow(review_notes)>0) attention <- bind_rows(attention,tibble(Area='Pangenome graph',Item=species_label(taxid),
@@ -831,7 +834,7 @@ if(nrow(registry)>0) {
         file.path(out,'assessment_coverage.md'))
     # Absence of chromosome-scale scope is a screen limitation, not a repair request.
     unresolved <- coverage |> filter(!assessment_status %in% c('assessed','no_chromosome_scope'))
-    if(nrow(unresolved)>0) attention <- bind_rows(attention,unresolved |> transmute(Area='Chimera assessment',Item=assembly,
+    if(nrow(unresolved)>0) attention <- bind_rows(attention,unresolved |> transmute(Assembly=assembly,Area='Chimera assessment',Item=assembly,
         Issue=paste0('Chimera assessment incomplete: ',result),Details=link('Assessment scope','assembly/chimeras/README.md')))
 }
 if(isTRUE(spec$run$contract_enabled)) {
@@ -887,17 +890,202 @@ if(isTRUE(spec$run$contract_enabled)) {
 check_output('PSMC report','run',isTRUE(spec$run$psmc_enabled),nrow(psmc)>0)
 write_tsv(checks,file.path(out,'report_completeness.tsv'))
 missing <- checks |> filter(Status=='MISSING')
-if(nrow(missing)>0) attention <- bind_rows(attention,missing |> transmute(Area='Report completeness',Item=Entity,Issue=paste('Expected output missing:',Feature),Details=link('Completeness checks','reports/main/report_completeness.md')))
+if(nrow(missing)>0) attention <- bind_rows(attention,missing |> transmute(Assembly=if_else(Entity %in% assemblies$id,Entity,NA_character_),Area='Report completeness',Item=Entity,Issue=paste('Expected output missing:',Feature),Details=link('Completeness checks','reports/main/report_completeness.md')))
 writeLines(c('# Report completeness','',
     'Expected outputs are evaluated using run controls, eligible assemblies and available read types. Disabled and inapplicable analyses are distinguished from missing expected outputs. This checks report inputs; published files and local links are checked after Nextflow finishes publishing.','',md_table(checks)),file.path(out,'report_completeness.md'))
 md <- c(md,link('Report completeness checks','reports/main/report_completeness.md'),'')
-if(nrow(attention)>0) {
-    attention <- attention |> distinct()
-    md <- append(md,c('## Needs attention','',
-        if(any(attention$Area=='Pangenome graph')) 'Pangenome graph entries concern how the graph represents the input assemblies. Review whether shorter paths reflect graph representation or sequence omitted from the graph. These checks do not identify new assembly misjoins or recommend assembly edits. Path-length ratios are not measurements of missing DNA.' else character(),'',md_table(attention),''),after=4)
+# Keep the individual evidence rows separate from the compact review groups.
+priorities <- c('Action required','Review recommended','Observation')
+attention <- attention |> mutate(Priority=case_when(
+    Area=='Pangenome graph' & !is.na(Assembly) ~ priorities[3],
+    Area %in% c('Chimera assessment','Pangenome graph') ~ priorities[2],
+    TRUE ~ priorities[1]))
+finding <- function(area,item,issue,details,assembly=NA_character_,priority=priorities[2]) {
+    attention <<- bind_rows(attention,tibble(Area=area,Item=item,Issue=issue,
+        Details=details,Assembly=assembly,Priority=priority))
 }
+if(isTRUE(spec$run$graph_enabled)) for(cohort in elig$cohorts) {
+    reasons <- chars(cohort$reasons)
+    # A single individual below the cohort minimum is outside graph scope.
+    if(isFALSE(cohort$ready) && length(chars(cohort$individuals))>1 &&
+       any(reasons!='fewer_than_minimum_eligible_individuals'))
+        finding('Graph eligibility',species_label(as.character(cohort$taxid)),
+            paste('Graph withheld.',paste(str_replace_all(reasons,'_',' '),collapse=', ')),
+            link('Check eligibility','reports/main/report_completeness.md'))
+}
+if(nrow(recovery)) for(i in seq_len(nrow(recovery_table))) {
+    x <- recovery_table[i,]
+    if(!x$Status %in% c('circular','recovered'))
+        finding('Organelle recovery',x$Individual,paste(x$Organelle,x$Status),
+                link('Inspect recovery','#organelle-results'))
+}
+if(nrow(organelle)) for(id in unique(org_display$Individual[org_display$Recovery=='Not circular']))
+    if(!any(attention$Area=='Organelle recovery' & attention$Item==id))
+        finding('Organelle recovery',id,'Mitogenome reported as non-circular',link('Inspect recovery','#organelle-results'))
+if(nrow(annotation_counts)) for(id in counts$sample_id[which(counts$annotated_loci==0)])
+    finding('Annotation',id,'No annotated loci',link('Inspect annotation','reports/main/organelle_annotations.md'))
+if(nrow(painting)) {
+    conflicts <- painting |> filter(chromosome=='Ambiguous',startsWith(sequence,'chr')) |>
+        group_by(assembly) |> summarise(n=n_distinct(sequence),bp=sum(end_exclusive-start_0based),.groups='drop')
+    for(i in seq_len(nrow(conflicts))) {
+        x <- conflicts[i,]
+        finding('Chromosomes',x$assembly,sprintf('Ambiguous painting spans %s bp on %d named sequence(s)',x$bp,x$n),
+                link('Compare mapping blocks','reports/main/painting_blocks.tsv'),x$assembly,priorities[3])
+    }
+}
+if(nrow(read_values)) for(id in (read_values |> filter(metric=='coverage',value==0) |>
+    inner_join(assemblies,by=c('sample_id'='sample','haplotype')) |> pull(id)))
+    finding('Read support',id,'Mean mapped depth is zero',link('Check read inputs and mapping','#final-read-support'),id)
+if('unassessed' %in% names(artifacts)) for(i in which(artifacts$unassessed>0)) {
+    x <- artifacts[i,]
+    finding('Structural variation',species_label(x$id),paste('Sites unassessed after projection errors',x$unassessed),
+        link('Check site coordinates',x$path),priority=priorities[3])
+}
+fcs <- tibble(assembly=character(),stage=character(),fcs_status=character(),adaptor_status=character())
+for(i in which(contamination$id!='overview' & !is.na(contamination$content))) {
+    entry <- contamination[i,]
+    if(!nzchar(entry$content)) next
+    tab <- read_tsv(I(entry$content),col_types=cols(.default=col_character()),show_col_types=FALSE)
+    if(any(tab$stage!=entry$id) || anyDuplicated(tab$assembly)) stop('Inconsistent contamination summary')
+    fcs <- bind_rows(fcs,tab)
+    for(j in seq_len(nrow(tab))) {
+        x <- tab[j,]
+        if(x$stage=='final' && isTRUE(x$audit_status=='REVIEW / CLEANUP REQUIRED'))
+            finding('Final FCS',x$assembly,sprintf('GX actions %s (review %s), adaptor actions %s',x$fcs_actions,x$fcs_review_actions,x$adaptor_actions),
+                    link('Inspect final recommendations',entry$path),x$assembly)
+        if(x$stage!='final' && isTRUE(as.numeric(x$fcs_review_actions)>0))
+            finding('Earlier FCS',x$assembly,paste(x$stage,x$fcs_review_actions,'GX review entries before cleanup'),
+                    link('Compare with final audit',entry$path),x$assembly,priorities[3])
+        if(isTRUE(x$blobtools_status=='completed') && isTRUE(as.numeric(x$whole_contig_candidates)>0))
+            finding('BlobTools',x$assembly,paste(x$stage,x$whole_contig_candidates,'whole-contig candidates'),
+                    link('Check review decisions',entry$path),x$assembly)
+    }
+}
+audited <- fcs |> filter(stage=='final',fcs_status=='completed',adaptor_status=='completed') |> pull(assembly)
+if(isTRUE(spec$run$final_fcs_enabled)) for(id in setdiff(assemblies$id,audited))
+    finding('Final FCS',id,'Expected GX or adaptor audit unavailable',link('Check supplied evidence','reports/main/evidence_index.md'),id,priorities[1])
+if(!'Sequence' %in% names(attention)) attention <- mutate(attention,Sequence=NA_character_,Cohort=NA_character_)
+attention <- attention |> select(Area,Item,Issue,Details,Priority,Assembly,Cohort,Sequence) |>
+    distinct() |> arrange(match(Priority,priorities),Area,Item)
 write_tsv(attention,file.path(out,'needs_attention.tsv'))
-first_section <- which(str_detect(md,'^## '))[1]
+compact <- attention |> filter(is.na(Sequence),Area!='Chromosomes') |> transmute(Priority,Area,Item,Issue,Details)
+if(any(attention$Area=='Chromosomes')) {
+    grouped <- conflicts |> left_join(assemblies,by=c('assembly'='id')) |> group_by(taxid) |>
+        summarise(Item=species_label(first(taxid)),Issue=sprintf('Assemblies with ambiguous painting %d. Total span %s bp across %d named sequences',
+            n(),format(sum(bp),big.mark=',',scientific=FALSE),sum(n)),.groups='drop') |>
+        transmute(Priority=priorities[3],Area='Chromosomes',Item,Issue,Details=link('Inspect blocks','reports/main/painting_blocks.tsv'))
+    compact <- bind_rows(compact,grouped)
+}
+for(k in names(graph_records)) {
+    paths <- graph_records[[k]]
+    selected <- attention |> filter(Cohort==k,!is.na(Sequence))
+    for(seq_id in unique(selected$Sequence)) {
+        hits <- selected |> filter(Sequence==seq_id)
+        h <- paths |> filter(sequence==seq_id,assembly %in% hits$Assembly)
+        ratios <- 100*h$retained_path_fraction
+        label <- if(nrow(h)==1) paste(h$assembly,seq_id) else paste(species_label(k),seq_id)
+        issue <- if(nrow(h)>1 && all(is.finite(ratios))) sprintf('%d assemblies from %d individuals, %.1f to %.1f%% path / input',
+            nrow(h),n_distinct(assemblies$sample[match(h$assembly,assemblies$id)]),min(ratios),max(ratios)) else hits$Issue[1]
+        if(nrow(h)==1 && grepl('^chr[^+]+_[0-9]+$',seq_id) && all(c('source_bp','clip_retained_path_bp') %in% names(paths))) {
+            pieces <- paths |> filter(assembly==h$assembly,sub('_[0-9]+$','',sequence)==sub('_[0-9]+$','',seq_id))
+            if(nrow(pieces)>1 && all(is.finite(pieces$clip_retained_path_bp)) && all(is.finite(pieces$source_bp) & pieces$source_bp>0))
+                issue <- paste0(paste(sprintf('%s (%.1f Mb) %.1f%%',pieces$sequence,pieces$source_bp/1e6,
+                    100*pieces$clip_retained_path_bp/pieces$source_bp),collapse=', '),
+                    sprintf('. Combined %.1f%%',100*sum(pieces$clip_retained_path_bp)/sum(pieces$source_bp)))
+        }
+        compact <- bind_rows(compact,tibble(Priority=priorities[3],Area='Pangenome graph',Item=label,
+            Issue=issue,Details=link('Compare paths',paste0('reports/main/pangenome_',k,'.md'))))
+    }
+}
+# A complete output check measures availability, never biological quality.
+domains <- list(Quality='^Final (QC|BUSCO|k-mer QC|snail plot)$',Reads='^Final mapped',`Hi-C`='^(Final Hi-C|Contact map)',Chimeras='^Chimera assessment')
+matrix_rows <- map_dfr(seq_len(nrow(assemblies)),function(i) {
+    a <- assemblies[i,]
+    id <- a$id
+    check <- function(pattern) {
+        states <- checks$Status[checks$Entity==id & grepl(pattern,checks$Feature)]
+        if(!length(states)) return('?')
+        if('MISSING' %in% states) return('Action')
+        if('PRESENT' %in% states) return('OK')
+        if('NOT_APPLICABLE' %in% states) return('N/A')
+        'Off'
+    }
+    cells <- map_chr(domains,check)
+    if(isFALSE(spec$run$chimera_enabled)) cells['Chimeras'] <- 'Off'
+    if(nrow(registry) && !isFALSE(spec$run$chimera_enabled) && id %in% coverage$assembly[coverage$assessment_status=='no_chromosome_scope']) cells['Chimeras'] <- 'N/A'
+    paths <- graph_records[[as.character(a$taxid)]]
+    cells['Painting'] <- if(nrow(painting) && id %in% painting$assembly) 'OK' else if(isFALSE(spec$run$painting_enabled)) 'Off' else if(!id %in% expected_painting) 'N/A' else '?'
+    cells['Final FCS'] <- if(id %in% audited) 'OK' else if(isFALSE(spec$run$final_fcs_enabled)) 'Off' else '?'
+    cells['Graph'] <- if(isFALSE(spec$run$graph_enabled)) 'Off' else if(!a$graph_member || isTRUE(spec$run$graph_validate_only)) 'N/A' else if(!is.null(paths) && id %in% paths$assembly) 'OK' else '?'
+    if(a$graph_member && any(missing$Entity==a$taxid & missing$Feature %in% c('source_report.md','pangenome_build_report.md','pangenome_input_report.md')))
+        cells['Graph'] <- 'Action'
+    for(j in rev(which(attention$Assembly==id))) {
+        x <- attention[j,]
+        column <- switch(x$Area,'Assembly join decisions'='Chimeras','Chimera assessment'='Chimeras',
+            'Pangenome graph'='Graph','Chromosomes'='Painting','Final FCS'='Final FCS','Read support'='Reads',NULL)
+        if(!is.null(column) && cells[column]!='Action') cells[column] <- c('Action','Review','Note')[match(x$Priority,priorities)]
+    }
+    as_tibble_row(c(Assembly=id,cells))
+})
+write_tsv(matrix_rows,file.path(out,'review_matrix.tsv'))
+targets <- c(Quality='reports/main/report_completeness.md',Reads='#final-read-support',`Hi-C`='reports/main/report_completeness.md',
+    Chimeras='#assembly-decisions-and-changes',Painting='#chromosome-structure',`Final FCS`='#contamination-evidence',Graph='#pangenome')
+display <- matrix_rows
+section_targets <- paste0('#',str_replace_all(tolower(sub('^## ','',md[startsWith(md,'## ')])),' ','-'))
+for(column in names(targets)) for(i in which(display[[column]] %in% c('Action','Review','Note'))) {
+    target <- targets[[column]]
+    if(column=='Chimeras' && display[[column]][i]=='Review') target <- 'reports/main/assessment_coverage.md'
+    if(display[[column]][i]=='Action' && column!='Chimeras') target <- 'reports/main/report_completeness.md'
+    if(column=='Final FCS' && display[[column]][i]=='Action') target <- 'reports/main/evidence_index.md'
+    if(startsWith(target,'#') && !target %in% section_targets)
+        target <- 'reports/main/report_completeness.md'
+    display[[column]][i] <- link(display[[column]][i],target)
+}
+totals <- map_int(priorities,function(p) sum(compact$Priority==p))
+section <- c('## Needs attention','',sprintf('**Action required %d · Review recommended %d · Observations %d**',totals[1],totals[2],totals[3]),'',
+    if(!nrow(compact)) 'No outstanding findings in the available checks.' else 'Counts refer to the findings below. Repeated graph flags are grouped within each species.','')
+for(p in priorities) {
+    group <- compact |> filter(Priority==p) |> select(-Priority)
+    if(nrow(group)) section <- c(section,paste('###',if(p=='Observation') 'Observations' else p),'',md_table(head(group,10)),'',
+        if(nrow(group)>10) c(sprintf('Showing 10 of %d findings in this category. See all individual findings below.',nrow(group)),''))
+}
+if(any(attention$Area=='Pangenome graph')) section <- c(section,
+    'Graph ratios compare CLIP path traversal with input length. They do not measure missing DNA or imply an assembly edit.','')
+section <- c(section,link('All individual findings','reports/main/needs_attention.tsv'),'',
+    '### Assembly checks','',md_table(display),'',
+    'OK means the listed checks reported no flag. Quality, read and Hi-C checks cover expected outputs, with zero mapped depth flagged separately. Off means disabled, N/A means outside scope and ? means unavailable. Graph covers source representation. Organelle and cohort findings are listed separately.','',
+    link('Assembly checks table','reports/main/review_matrix.tsv'),'')
+# Describe measurements without treating within-cohort variation as failure.
+comparison <- assemblies |> select(Assembly=id,sample_id=sample,haplotype) |>
+    left_join(assembly_lengths |> select(Assembly=assembly,assembly_bp),by='Assembly') |>
+    left_join(names_data |> group_by(Assembly=assembly) |> summarise(
+        Named=sum(startsWith(new_name,'chr')),
+        unplaced=sum(length[!startsWith(new_name,'chr')]),
+        Split=sum(table(sub('_[0-9]+$','',new_name[grepl('^chr[^+]+_[0-9]+$',new_name)]))>1),.groups='drop'),by='Assembly')
+metric_values <- function(tab,key,field) {
+    if(!nrow(tab)) return(rep(NA_real_,nrow(comparison)))
+    lookup <- tab |> filter(metric==key) |> select(sample_id,haplotype,all_of(field))
+    left_join(comparison,lookup,by=c('sample_id','haplotype'))[[field]]
+}
+quality <- if(nrow(qc)) q else tibble()
+measures <- comparison |> transmute(Assembly,`Size (Mb)`=round(assembly_bp/1e6,2),
+    `BUSCO (%)`=round(metric_values(quality,'complete','measurement'),1),
+    QV=round(metric_values(quality,'qv','measurement'),1),
+    `Depth (×)`=round(metric_values(read_values,'coverage','value'),1),
+    `Hi-C retained (%)`=round(metric_values(read_values,'retention_pct','value'),1),
+    Named,Split,`Unplaced (Mb)`=round(unplaced/1e6,2))
+section <- c(section,'<details><summary>Compare final assembly measurements</summary>','',
+    md_table(measures),'','Named counts chromosome-labelled sequences. Split counts chromosome names with multiple numbered pieces. Unplaced uses the final name map. Compare measurements within species and read types. No universal quality or chromosome-count cutoff is applied.','','</details>','')
+if(nrow(events)) section <- c(section,sprintf('**Resolved joins** · %d cut and verified · %d retained by review.',
+    sum(events$status=='Cut applied and verified'),sum(events$status=='Retained by review')),'')
+earlier <- fcs |> filter(stage!='final',fcs_status=='completed')
+if(nrow(earlier)) {
+    action_count <- function(x) if(anyNA(x)) 'unavailable' else as.character(sum(as.numeric(x)))
+    section <- c(section,sprintf('Earlier screens · GX actions %s · Adaptor actions %s. Counts are recommendations, not verified removals.',
+        action_count(earlier$fcs_actions),action_count(earlier$adaptor_actions)),'')
+}
+md <- append(md,section,after=4)
+first_section <- which(str_detect(md,'^## ') & md!='## Needs attention')[1]
 md <- append(md,downloads_md,after=if(is.na(first_section)) length(md) else first_section-1)
 sections <- md[str_detect(md,'^## ')]
 anchor <- function(h) h |> str_remove('^## ') |> str_to_lower() |> str_remove_all('[^a-z0-9 -]') |> str_replace_all(' +','-')

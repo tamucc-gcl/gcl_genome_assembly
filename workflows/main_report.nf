@@ -64,6 +64,7 @@ workflow MAIN_REPORTING {
         def measurement=md.name in ['graph_qc_summary.tsv','graph_qc_provenance.tsv','read_qc_cohort.tsv']
         [type:measurement ? 'pangenome_measurements' : md.name=='sharing_summary.tsv' ? 'pangenome_summary' : md.name=='source_sequences.tsv' ? 'graph_review_rows' : md.name=='source_audit.json' ? 'graph_review_audit' : 'pangenome',id:taxid.toString(),
          path:md.name=='read_qc_cohort.tsv' ? "pangenome/${taxid}/qc/reads/${md.name}".toString() : measurement ? "pangenome/${taxid}/qc/${md.name}".toString() : review ? "pangenome/${taxid}/representation/${md.name}".toString() : md.name=='sharing_summary.tsv' ? "pangenome/${taxid}/sharing/sharing_summary.tsv".toString() : graphReportPath(taxid,md.name),
+         unassessed:md.name=='swave_pilot_report.md' ? md.resolveSibling('unassessed_sites.tsv').readLines().drop(1).count { it.trim() } : -1,
          content:md.text,
          note:md.name=='source_report.md' ? (md.readLines().find { it.startsWith('Status:') } ?: '') : '']
     }.mix(graph_reports.filter { taxid, product -> product.name=='pangenome_manifest.tsv' }.flatMap { taxid, manifest ->
@@ -74,7 +75,9 @@ workflow MAIN_REPORTING {
         [type:p.name=='summary.tsv' ? 'psmc_summary' : 'psmc',id:'run',
          path:"post_assembly/psmc/${p.name}".toString(),content:p.name=='summary.tsv' ? p.text : '']
     }).mix(contamination_reports.map { stage, md ->
-        artifact('contamination',stage,stage=='overview' ? "overview/decontam/contamination_report.md" : "assembly/${stage}/decontam/contamination_report.md")
+        def entry=artifact('contamination',stage,stage=='overview' ? "overview/decontam/contamination_report.md" : "assembly/${stage}/decontam/contamination_report.md")
+        if(stage!='overview') entry.content=md.parent.resolve('report/cohort_summary.tsv').text
+        entry
     }).mix(detailed_report.map { md -> artifact('assembly_details','run',md.name) })
       .mix(dotplots.map { a,b,p -> artifact('dotplot',"${a} / ${b}","pairwise_alignments/${p.name}") })
       .mix(ribbons.map { a,b,p -> artifact('ribbon',"${a} / ${b}","pairwise_alignments/${p.name}") })
@@ -102,6 +105,7 @@ workflow MAIN_REPORTING {
         nextflow:nextflow.version.toString(),start:workflow.start.toString(),
         qc_mode:(params.qc_mode ?: 'all_stages').toString(),chimera_enabled:params.chimera_detect,
         painting_enabled:params.report_chromosome_painting,top_scaffolds:params.report_top_scaffolds,
+        final_fcs_enabled:params.run_decon_contigs && params.run_decon_final != false,
         contract_enabled:true,samples:samples,contact_maps_enabled:params.run_final_contact_maps != false,
         contact_resolutions:(params.hic_plot_resolutions ?: '1000000,500000,250000,100000').toString(),
         comparisons_enabled:params.run_post_assembly != false && params.run_pairwise_alignments,
