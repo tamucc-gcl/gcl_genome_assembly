@@ -3,6 +3,7 @@ import argparse
 import csv
 import json
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -14,22 +15,60 @@ def rows(path):
         return list(csv.DictReader(handle, delimiter='\t'))
 
 
+def stage_sources(task):
+    """Read literal Nextflow staging declarations without running the wrapper."""
+    runner = task/'.command.run'
+    if not runner.is_file():
+        return {}
+    body = re.search(r'^nxf_stage\(\)\s*\{\s*\n(.*?)^\}', runner.read_text(), re.M|re.S)
+    if not body:
+        return {}
+    sources = {}
+    for line in body[1].replace('\\\n',' ').splitlines():
+        # Nested stageAs destinations get a mkdir prefix on the same line.
+        if re.match(r'^\s*mkdir\s+-p\s',line):
+            line = line.partition('&&')[2]
+        if not re.match(r'^\s*(?:ln|cp)\s',line):
+            continue
+        args = shlex.split(line,comments=True)
+        if len(args)<3 or not all(re.fullmatch(r'-[-a-zA-Z]+',v) for v in args[1:-2]):
+            continue
+        source,dest = map(Path,args[-2:])
+        if source.is_absolute() and not dest.is_absolute() and '..' not in dest.parts:
+            sources.setdefault(dest,set()).add(source)
+    return sources
+
+
 def main_spec(task):
     # On scratch-backed tasks the staged script may be the only retained spec.
     script = (task/'.command.sh').read_text()
     payload = script.split("<<'REPORT_SPEC'", 1)[1].split('\nREPORT_SPEC', 1)[0].strip()
     spec = json.loads(payload)
 
+    sources = stage_sources(task)
+    missing = []
+    recovered = []
+
     def absolute(value):
         if isinstance(value, list):
             return [absolute(v) for v in value]
         path = task/value
-        if not path.is_file():
-            raise ValueError(f'Missing staged input {path}')
-        return str(path.absolute())
+        if path.is_file():
+            return str(path.absolute())
+        options = sources.get(Path(value),set())
+        if len(options)==1:
+            original = next(iter(options))
+            if original.is_file():
+                recovered.append(value)
+                return str(original)
+        missing.append(f"{value} -> {', '.join(map(str,sorted(options))) or 'no staging declaration'}")
+        return value
 
     for key in ('eligibility','name_maps','paintings','qc','decisions','verifications','versions'):
         spec[key] = absolute(spec[key])
+    if missing:
+        raise ValueError('Missing or ambiguous retained report inputs in '+str(task)+':\n'+'\n'.join(missing))
+    print(f'Resolved {len(recovered)} scratch inputs from the original Nextflow staging paths',flush=True)
     return spec
 
 
