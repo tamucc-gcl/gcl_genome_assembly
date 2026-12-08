@@ -33,11 +33,45 @@ report_label <- function(paths) {
         node_degree_report.md='Node-degree distribution',component_report.md='Component/chromosome correspondence',read_qc_report.md='Sampled read-to-graph consistency',graph_evidence_report.md='Carrier depth and retained graph scope',
         variability_report.md='Observed-cohort growth variability',growth_model_report.md='Descriptive accumulation model',
         private_evidence_report.md='Private/accessory sequence support',swave_pilot_report.md='Swave structural variation',
+        sequence_accounting.md='Input sequence accounting',sv_summary.md='Structural variation figures and measurements',
         pilot_report.md='Canonical k-mer accumulation (Pangrowth)')
     result <- unname(labels[basename(paths)])
-    ifelse(is.na(result),basename(paths),result)
+    ifelse(is.na(result),str_to_sentence(str_replace_all(tools::file_path_sans_ext(basename(paths)),'_',' ')),result)
 }
-graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=NULL) {
+density_note <- 'Each 1 Mb window counts sites with at least one Swave call once, even when several alleles were called. Rates use the actual window length. Low density can reflect limited graph representation or fewer eligible sites. Blank space lies beyond the sequence end.'
+graph_highlights <- function(rows) {
+    panel <- function(report,image,label,caption) {
+        i <- match(report,basename(rows$path))
+        if(is.na(i) || is.null(rows$content) || !isTRUE(str_detect(rows$content[[i]],fixed(paste0('(',image,')'))))) return(character())
+        c(paste0('![',label,'](',dirname(rows$path[[i]]),'/',image,')'),'',caption,'')
+    }
+    c(panel('comparison_report.md','haplotype_pcoa.png','Haplotype PCoA',
+            'Nearby haplotypes share more graph sequence in this two-axis view. Assembly fragmentation and missing sequence can also affect separation.'),
+      panel('swave_pilot_report.md','sv_density.png','Swave sites per Mb',density_note))
+}
+graph_measurement <- function(measurements,name) {
+        x <- measurements |> filter(basename(path)==name)
+        if(nrow(x)) read_tsv(I(x$content[[1]]),show_col_types=FALSE) else tibble()
+    }
+graph_overview <- function(measurements,members,sources,flagged) {
+    stats <- graph_measurement(measurements,'graph_qc_summary.tsv')
+    metric <- function(name) {
+        if(!nrow(stats)) return('Unavailable')
+        values <- as.numeric(stats$value[stats$metric==name])
+        if(length(values)!=1 || !is.finite(values)) return('Unavailable')
+        if(name=='length') sprintf('%.1f',values/1e6) else format(values,big.mark=',',scientific=FALSE,trim=TRUE)
+    }
+    reads <- graph_measurement(measurements,'read_qc_cohort.tsv')
+    eligible <- if('chromosome_scale' %in% names(sources)) filter(sources,chromosome_scale=='yes') else tibble()
+    c(
+        md_table(tibble(Individuals=n_distinct(members$sample),Haplotypes=nrow(members),
+            'Distinct CLIP sequence (Mb)'=metric('length'),Components=metric('components'),
+            'Paths for review'=if(nrow(eligible)) sprintf('%d of %d',nrow(flagged),nrow(eligible)) else 'Unavailable',
+            'Matching HiFi bases'=if(nrow(reads)) paste0(paste(sprintf('%.2f',100*range(reads$matching_query_fraction)),collapse='–'),'%') else 'Unavailable')),'',
+        if(nrow(reads)) sprintf('%s sampled HiFi reads across %d individuals.',format(sum(reads$reads),big.mark=',',scientific=FALSE),nrow(reads)),'')
+}
+graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=NULL,
+                         overview=graph_overview(measurements,members,sources,flagged)) {
     target <- function(name) {
         match <- rows$path[basename(rows$path)==name]
         if(length(match)) link(report_label(match[[1]]),paste0('../../',match[[1]])) else 'Not available in this run'
@@ -57,18 +91,7 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
         unlist(lapply(urls,function(url) c(paste0('![',report_label(selected$path[[1]]),'](../../',dirname(selected$path[[1]]),'/',url,')'),'')),use.names=FALSE)
     }
     details <- function(title,body) if(length(body)) c(paste0('<details><summary>',title,'</summary>'),'',body,'','</details>','') else character()
-    data_table <- function(name) {
-        x <- measurements |> filter(basename(path)==name)
-        if(nrow(x)) read_tsv(I(x$content[[1]]),show_col_types=FALSE) else tibble()
-    }
-    stats <- data_table('graph_qc_summary.tsv')
-    metric <- function(name) {
-        if(!nrow(stats)) return('Unavailable')
-        values <- as.numeric(stats$value[stats$metric==name])
-        if(length(values)!=1 || !is.finite(values)) return('Unavailable')
-        if(name=='length') sprintf('%.1f',values/1e6) else format(values,big.mark=',',scientific=FALSE,trim=TRUE)
-    }
-    prov <- data_table('graph_qc_provenance.tsv')
+    prov <- graph_measurement(measurements,'graph_qc_provenance.tsv')
     status <- tibble(Analysis=c('Source representation','Intrinsic graph structure','Group comparisons (Gretl)',
         'Relationships (PCoA/tree)','Sharing and accumulation',
         'Component / chromosome correspondence','Read-to-graph consistency','Interpreted structural variation',
@@ -85,22 +108,17 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
                 if(is.na(state)) 'Unavailable; missing status' else switch(state,completed='Completed; sampled HiFi',partial='Partial; some HiFi inputs unavailable',skipped='Skipped; no eligible HiFi')
             } else if(isFALSE(spec$run$read_qc_enabled)) 'Disabled' else 'Unavailable',
             if(available('swave_pilot_report.md')) 'Completed; all eligible top-level sites' else if(isTRUE(spec$run$swave_enabled)) 'Unavailable' else 'Disabled (optional)',
-            if(available('private_evidence_report.md')) 'Completed; bounded windows; read availability in evidence' else if(isTRUE(spec$run$private_enabled)) 'Unavailable' else 'Disabled (optional)',
+            if(available('private_evidence_report.md')) 'Completed for sampled windows' else if(isTRUE(spec$run$private_enabled)) 'Unavailable' else 'Disabled (optional)',
             if(available('pilot_report.md')) 'Completed; whole-CLIP k-mers' else if(isTRUE(spec$run$pangrowth_enabled)) 'Unavailable' else 'Disabled (optional; default off)'))
-    reads <- data_table('read_qc_cohort.tsv')
+    reads <- graph_measurement(measurements,'read_qc_cohort.tsv')
     eligible <- if('chromosome_scale' %in% names(sources)) filter(sources,chromosome_scale=='yes') else tibble()
-    result <- c('## Overview','',
-        md_table(tibble(Individuals=n_distinct(members$sample),Haplotypes=nrow(members),
-            'Distinct CLIP sequence (Mb)'=metric('length'),Components=metric('components'),
-            'Paths for review'=if(nrow(eligible)) sprintf('%d of %d',nrow(flagged),nrow(eligible)) else 'Unavailable',
-            'Matching HiFi bases'=if(nrow(reads)) paste0(paste(sprintf('%.2f',100*range(reads$matching_query_fraction)),collapse='–'),'%') else 'Unavailable')),'',
-        if(nrow(reads)) sprintf('%s sampled HiFi reads across %d individuals.',format(sum(reads$reads),big.mark=',',scientific=FALSE),nrow(reads)),'',
+    result <- c('## Overview','',overview,
         details('Analysis scope and availability',md_table(status)),
         details('Contributing haplotypes by individual',md_table(members |> group_by(sample) |>
             summarise(Haplotypes=paste(sort(haplotype),collapse=', '),.groups='drop') |> rename(Individual=sample))),
 
         '[QC and input representation](#graph-qc-and-input-representation) · [Composition, relationships and variation](#pangenome-composition-relationships-and-variation)','',
-        'Completed denotes an available calculation, not biological validation. Optional analyses retain their declared scope and missing evidence.','',
+        'Completion indicates that the analysis produced measurements. Biological validation requires independent evidence.','',
         '## Graph QC and input representation','','### Assembly-to-graph accounting','')
     complete_source <- !is.null(audit$input_sequences) && nrow(sources)==audit$input_sequences
     required <- c('assembly','sequence','source_bp','clip_retained_path_bp')
@@ -122,13 +140,38 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
         write_tsv(accounting,file.path(out,filename))
         result <- c(result,md_table(accounting |> transmute(Assembly=assembly,`Input (Mb)`=sprintf('%.1f',input_bp/1e6),
             `CLIP path traversal (Mb)`=if_else(is.na(clip_path_bp),NA_character_,sprintf('%.1f',clip_path_bp/1e6)))),'',
-            'CLIP is the retained biological graph after clipping. CLIP path traversal bp sums the lengths of graph nodes visited by an assembly\'s retained paths, counting each visit. Shared or repeated nodes can therefore contribute more than once. It measures sequence spelled by those paths, not distinct graph size or source-coordinate alignment coverage. Input bp is the length of the source assembly supplied to graph construction; subtracting these measurements does not isolate clipping loss.','',
+            'Input is the assembly length before graph construction. CLIP path traversal sums the graph sequence visited by each retained path, counting each visit. The difference cannot isolate how many bases clipping removed.','',
             details('Source-coordinate coverage and FULL coordinate spans',c(link('Accounting table and assessed denominators',filename),'',
-                'FULL is the support graph before CLIP filtering. A GFA W (walk) record can give start/end coordinates on its source sequence. Recorded FULL coordinate span is the union of those intervals per source sequence, then summed across available sequences; it is not the length traversed through graph nodes. Availability counts show how many source sequences have these coordinates. Missing W coordinates, including records represented differently, are not guessed. GAF/PAF covered bp are unions of source-query intervals on assessed sequences only; their graph targets and assessment scope remain in the source audit.',
+                'FULL is the graph before clipping. For each source sequence, overlapping walk coordinates (GFA W records) are counted once. GAF and PAF coverage likewise count overlapping query intervals once. Each total covers only the sequences assessed by that method.',
                 '',md_table(accounting |> transmute(Assembly=assembly,`Recorded FULL coordinate span (Mb)`=if_else(is.na(full_w_span_bp),NA_character_,sprintf('%.1f',full_w_span_bp/1e6)),
                     `Source sequences with FULL coordinates`=paste(full_w_measured_sequences,source_sequences,sep=' / '),
                     `GAF covered / assessed input (Mb)`=if_else(is.na(gaf_covered_bp),NA_character_,sprintf('%.1f / %.1f',gaf_covered_bp/1e6,gaf_assessed_source_bp/1e6)),
                     `PAF covered / assessed input (Mb)`=if_else(is.na(paf_covered_bp),NA_character_,sprintf('%.1f / %.1f',paf_covered_bp/1e6,paf_assessed_source_bp/1e6)))))))
+        if('status' %in% names(sources) && !anyNA(sources$status)) {
+            status_names <- c(represented_in_clip='CLIP path present',full_only='FULL path only',
+                mapped_but_absent_from_full_and_clip='Mapped, no path in either graph',
+                gaf_present_but_no_paf_query_records='GAF only, no path',
+                paf_present_but_absent_from_full_and_clip='PAF only, no path',
+                reference_path_missing_mapping_not_diagnostic='Reference path absent',
+                missing_path_mapping_unavailable='No path, mappings unavailable',
+                no_query_records_in_available_mappings='No path or mapping records')
+            spans <- sources |> group_by(assembly,status) |>
+                summarise(sequences=n(),input_bp=sum(source_bp),.groups='drop')
+            filename <- paste0('source_status_',taxid,'.tsv')
+            write_tsv(spans,file.path(out,filename))
+            totals <- spans |> group_by(status) |> summarise(sequences=sum(sequences),input_bp=sum(input_bp),.groups='drop') |>
+                arrange(desc(input_bp)) |> transmute('Source status'=coalesce(unname(status_names[status]),str_replace_all(status,'_',' ')),
+                    Sequences=sequences,'Input (Mb)'=sprintf('%.2f',input_bp/1e6),'Input (%)'=if_else(input_bp>0 & input_bp/sum(input_bp)<.0001,'<0.01',sprintf('%.2f',100*input_bp/sum(input_bp))))
+            per_assembly <- sources |> group_by(assembly) |>
+                summarise(Sequences=n(),'With CLIP path'=sum(status=='represented_in_clip'),
+                    'With path (Mb)'=sprintf('%.2f',sum(source_bp[status=='represented_in_clip'])/1e6),
+                    'Without CLIP path'=sum(status!='represented_in_clip'),
+                    'Without path (Mb)'=sprintf('%.2f',sum(source_bp[status!='represented_in_clip'])/1e6),.groups='drop')
+            result <- c(result,'### All source sequences','',md_table(totals),'',
+                'Each record contributes its full input length, even when its path is partial. A missing path name does not establish that the DNA is absent from other paths.','',
+                details('Sequence counts and input span by assembly',c(md_table(rename(per_assembly,Assembly=assembly)),'',
+                    link('Counts and input bases by assembly and status',filename))))
+        }
     } else result <- c(result,'Complete source-accounting rows are unavailable in this report; aggregate input/graph totals are not inferred from the review subset.','')
     review <- flagged
     if(nrow(eligible) && complete_source && all(required %in% names(sources))) {
@@ -155,7 +198,8 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
             result <- c(result,paste0('![Chromosome-scale path lengths](',img,')'),'')
         }
         result <- c(result,'Blank cells have no eligible record. NA means the path length was unavailable.','',
-            if(length(excluded)) paste('No chromosome-scale records for',paste(excluded,collapse=', ')),'')
+            'The chromosome panel uses the chromosome set designated by the final assembly eligibility audit. A chromosome label alone does not qualify a fragment.',
+            if(length(excluded)) paste0('No chromosome-scale records for ',paste(excluded,collapse=', '),'. Their input sequences remain in the accounting above.'),'')
         review <- x |> semi_join(filter(x,alert),by=c('assembly','group')) |>
             arrange(assembly,group,label) |> group_by(assembly,group) |>
             group_modify(function(z,key) {
@@ -180,7 +224,7 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
     if(available('read_qc_report.md')) result <- c(result,'### Sampled read-to-graph consistency','',
         figures('read_qc_report.md','read_qc_bases.png'),
         if(nrow(reads)) md_table(reads |> transmute(Individual=sample,'Sampled reads'=reads,'Reads mapped'=sprintf('%.2f%%',100*mapped_reads/reads),'Matching bases'=sprintf('%.2f%%',100*matching_query_fraction))),'',
-        'One whole-HiFi subset per contributing individual. Matching/substituted query bases are measured from alignment operations; insertions and clipping remain not paired. This is sampled consistency evidence, not independent graph validation or private-sequence absence.','',target('read_qc_report.md'),'')
+        'Mapping counts reads with any alignment. Matching bases, substitutions and unpaired bases partition all sampled bases. Unpaired bases include insertions and unaligned sequence. The contributing reads measure consistency with the graph.','',target('read_qc_report.md'),'')
     result <- c(result,'### Group comparisons','',
         figures('gretl_report.md','gretl_groups.png'),
         if(available('gretl_report.md')) 'Distinct graph bp are deduplicated within each group. Individual repeated traversal includes shared homologous sequence; graph orientation alone does not call inversions.' else character(),'',
@@ -197,7 +241,7 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
             'Distinct graph bp; individual presence means represented in either included haplotype. Categories describe the observed cohort, not proven biological novelty.','',target('sharing_report.md'),'')
         use_band <- length(figures('variability_report.md'))>0
         result <- c(result,'### Accumulation','',if(use_band) figures('variability_report.md') else figures('sharing_figures.md','growth.png'),
-            if(use_band) 'The band describes subsets of the observed cohort, not a population or fitted-model confidence interval.' else 'Observed accumulation across the supplied biological units.','',
+            if(use_band) 'The band describes subsets of the observed cohort, not a population or fitted-model confidence interval. Marginal growth is the difference in expected sequence span between consecutive cohort sizes.' else 'Observed accumulation across the supplied biological units.','',
             target(if(use_band) 'variability_report.md' else 'sharing_figures.md'),'')
         result <- c(result,details('Additional sharing curves and descriptive growth fits',c(
             figures('sharing_figures.md','sharing_histogram.png'),
@@ -211,11 +255,12 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
         figures('pilot_report.md'),
         'Whole-CLIP sequence with the same haplotype and individual groupings. Canonical k-mer counts and distinct graph bp are different measurements; k values and counting policies are retained in the detailed report.','',target('pilot_report.md'),'')
     if(available('private_evidence_report.md')) result <- c(result,'### Private/accessory sequence support','',
-        'Bounded, reproducibly selected windows and matched controls for the configured focal individuals. Full assemblies and available full-individual read databases supply evidence; graph membership and read non-detection do not establish novelty or absence.','',
-        target('private_evidence_report.md'),'',details('Recovery and constituent read k-mer measurements by focal individual',figures('private_evidence_report.md')))
+        figures('private_evidence_report.md','cohort_support.png'),
+        'Each window is compared with each other individual’s assemblies and available read set. Bars show the percentage of comparisons in each five-point interval. Individual-private windows occur in multiple haplotypes of one individual. Missing measurements are excluded. Similar sequences can occur at different locations.','',
+        target('private_evidence_report.md'),'',details('Recovery and constituent read k-mer measurements by focal individual',figures('private_evidence_report.md',exclude='cohort_support.png')))
     if(available('swave_pilot_report.md')) result <- c(result,'### Structural variation across the graph','',
         str_subset(str_split(rows$content[basename(rows$path)=='swave_pilot_report.md'][[1]],'\n')[[1]],'^Scope |^Call types '),'',
-        figures('swave_pilot_report.md',c('native_calls.png','sv_lengths.png')),
+        figures('swave_pilot_report.md',c('native_calls.png','sv_lengths.png','sv_density.png')),density_note,'',
         'Swave can emit multiple allele records per source site. Counts describe records rather than independent events. Original path alleles, source sites with no split call and unique record/genotype join keys are retained. Exact breakpoints, complete cohort frequencies and read validation remain unassessed.','',target('swave_pilot_report.md'),'')
     already_linked <- c('private_evidence_report.md','swave_pilot_report.md','pilot_report.md','source_report.md','component_report.md','read_qc_report.md','gretl_report.md','graph_qc_report.md','node_degree_report.md',
         'graph_evidence_report.md','comparison_report.md','sharing_report.md','sharing_figures.md',
@@ -601,7 +646,10 @@ if(nrow(graph)>0) {
                 link('Source-audit findings',review_notes$path[[1]]))))
         ref <- keep(elig$linear_references,function(x) as.character(x$taxid)==taxid)
         ref_name <- if(length(ref)) ref[[1]]$id else 'Not selected'
-        md <- c(md,paste0('**',species_label(taxid),'** · Reference: ',ref_name,' · ',sum(assemblies$taxid==taxid & assemblies$graph_member),' contributing assemblies.'),'')
+        measurements <- artifacts |> filter(type=='pangenome_measurements',id==.env$taxid)
+        members <- assemblies |> filter(taxid==.env$taxid,graph_member)
+        overview <- graph_overview(measurements,members,sources,flagged)
+        md <- c(md,paste0('**',species_label(taxid),'** · Reference: ',ref_name),'',overview)
         gbz <- artifacts |> filter(type=='pangenome_gbz',id==.env$taxid)
         if(nrow(gbz)>0) {
             md <- c(md,link('Download the pangenome graph (CLIP GBZ)',gbz$path[[1]]),'',
@@ -632,13 +680,11 @@ if(nrow(graph)>0) {
         # A single entry point retains every enabled biological and technical report.
         hub <- c(paste0('# Pangenome report · ',species_label(taxid)),'',
             paste0('Reference: **',ref_name,'**. See the linked analyses for their measurement definitions and limitations.'),'')
-        measurements <- artifacts |> filter(type=='pangenome_measurements',id==.env$taxid)
-        members <- assemblies |> filter(taxid==.env$taxid,graph_member)
         audit <- if(nrow(review_audit)) fromJSON(review_audit$content[[1]]) else NULL
-        hub <- c(hub,graph_qc_hub(rows,flagged,sources,measurements,members,taxid,audit))
+        hub <- c(hub,graph_qc_hub(rows,flagged,sources,measurements,members,taxid,audit,overview))
         hub_name <- paste0('pangenome_',taxid,'.md')
         writeLines(hub,file.path(out,hub_name))
-        md <- c(md,link('Complete pangenome report: biological results and technical validation',paste0('reports/main/',hub_name)),'')
+        md <- c(md,graph_highlights(rows),link('Complete pangenome report: biological results and technical validation',paste0('reports/main/',hub_name)),'')
     }
 }
 contamination <- artifacts |> filter(type=='contamination')

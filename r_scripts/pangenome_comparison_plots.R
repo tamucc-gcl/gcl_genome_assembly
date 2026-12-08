@@ -72,10 +72,15 @@ axis_label <- function(axis) {
   if (length(positive) < axis) return(str_c('PCoA ', axis, ' (no positive axis)'))
   str_glue('PCoA {axis} ({round(100 * decomp$values[positive[[axis]]] / positive_sum, 1)}% positive inertia)')
 }
+displayed <- if(length(positive)) sprintf('%.1f%% of positive inertia on displayed axes',
+    100*sum(decomp$values[head(positive,2)])/positive_sum) else 'No positive axes'
 ordination <- ggplot(points, aes(axis1, axis2, color = sample)) +
-  geom_point(size = 3) + geom_text_repel(aes(label = id), seed = 1, max.overlaps = Inf, size = 3, show.legend = FALSE) +
+  geom_point(size = 3) + geom_text_repel(aes(label = id), seed = 1, max.overlaps = Inf, size = 3,
+    box.padding=.55,point.padding=.35,force=3,min.segment.length=0,segment.color='#89959e',
+    max.time=Inf,max.iter=15000,colour='#253643',show.legend=FALSE) +
+  scale_x_continuous(expand=expansion(mult=.22)) + scale_y_continuous(expand=expansion(mult=.13)) +
   coord_equal() + labs(title = 'Haplotype PCoA',
-    subtitle = str_glue('Distance = 1 - Jaccard; negative inertia {round(100 * negative_fraction, 3)}%'),
+    subtitle = str_glue('{displayed}  /  Distance = 1 - Jaccard  /  Negative inertia {round(100 * negative_fraction, 3)}%'),
     x = axis_label(1), y = axis_label(2), color = 'Individual')
 save_plot('haplotype_pcoa', ordination)
 
@@ -126,7 +131,7 @@ save_plot('haplotype_comparison', (ordination / tree_plot) + plot_layout(guides 
 write_lines(c('# Haplotype comparison', '',
   'CLIP distinct-sequence bp-weighted Jaccard similarity from Panacus. Distance = 1 - similarity. These views are descriptive, not population tests or species-tree inference. Clipping, assembly fragmentation and missing sequence can affect them.', '',
   '<details><summary>Similarity, ordination and tree</summary>', '',
-  '![Similarity](haplotype_similarity.png)', '', '![PCoA and NJ](haplotype_comparison.png)', '',
+  '![Similarity](haplotype_similarity.png)', '', '![PCoA and NJ](haplotype_comparison.png)', '', '[PCoA figure](haplotype_pcoa.png)', '',
   str_glue('PCoA retains {length(positive)} positive axes; negative inertia fraction = {negative_fraction}. Display percentages use positive inertia. No distance correction applied.'), '',
   tree_status, '',
   '[Distance matrix](haplotype_distance.tsv) · [PCoA coordinates](pcoa_coordinates.tsv) · [Eigenvalues](pcoa_eigenvalues.tsv)', '',

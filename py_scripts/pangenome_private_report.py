@@ -62,7 +62,7 @@ Each window uses distinct canonical ACGT k-mers (k and valid-position denominato
 
 Presence supports constituent sequence in an individual's full reads, not locus identity, adjacency or haplotype phase. Repeats can share these k-mers. Non-detection is not proof of absence: inspect the matched core controls and read availability. No copy-number normalization or automatic private/novel/repeat verdict is applied.
 
-Native PAFs, tool versions, index/mapping logs and sparse read counts are retained in the sibling `assemblies/` and `reads/` output folders. Query DNA is in `windows/windows/queries.fasta`.
+Alignment files, tool versions, mapping logs and read counts are retained under `native/`. Query sequences are in `windows/queries.fasta`.
 """
     (out/'private_evidence_report.md').write_text(text)
 

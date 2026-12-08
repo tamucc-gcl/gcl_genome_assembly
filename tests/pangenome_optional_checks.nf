@@ -35,11 +35,13 @@ workflow {
     MAIN_REPORTING.out.report.view { p ->
         hub=file("${p.parent}/reports/main/pangenome_1.md").text
         assert hub.contains('Completed; all eligible top-level sites')
-        assert hub.contains('Completed; bounded windows; read availability in evidence')
+        assert hub.contains('Completed for sampled windows')
+        assert hub.count('private/cohort_support.png')==1
         assert hub.contains('Completed; whole-CLIP k-mers')
         assert hub.contains('variants/swave/native_calls.png')
         assert hub.contains('variants/swave/sv_lengths.png')
-        assert !hub.contains('variants/swave/sv_density.png')
+        assert hub.contains('variants/swave/sv_density.png')
+        assert p.text.contains('variants/swave/sv_density.png')
         assert hub.contains('private/A/assembly_recovery.png') && hub.contains('private/B/assembly_recovery.png')
         assert hub.contains('pangrowth/report/growth_comparison.png')
         'PASS: native optional consumers and actual main-report collector'

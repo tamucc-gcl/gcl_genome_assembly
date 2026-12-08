@@ -9,6 +9,12 @@ if(kind=='variability') {
   data <- read_table('growth_variability.tsv')
   if(nrow(data)) {
     data$unit <- factor(data$unit,levels=c('haplotype','individual'))
+    data <- data[order(data$unit,data$cohort_size),]
+    stopifnot(!anyNA(data$unit),all(is.finite(data$expected_bp)))
+    data$added_bp <- ave(data$expected_bp,data$unit,FUN=function(x) if(length(x)) c(NA_real_,diff(x)) else numeric())
+    stopifnot(all(vapply(split(data$cohort_size,data$unit),function(x) all(x==seq_along(x)),logical(1))))
+    gain <- subset(data,cohort_size>1)
+    write_tsv(gain[c('unit','cohort_size','expected_bp','added_bp')],file.path(output,'marginal_growth.tsv'))
     figure <- ggplot(data,aes(cohort_size,expected_bp/1e6))+
       geom_ribbon(aes(ymin=lower_bp/1e6,ymax=upper_bp/1e6),fill='#56B4E9',alpha=.35)+
       geom_line(color='#0072B2',linewidth=.8)+geom_point(color='#0072B2',size=1.6)+
@@ -18,6 +24,16 @@ if(kind=='variability') {
            subtitle='Line: exact expected union; band: central 95% of observed-cohort subsets',
            x='Number of observed biological units',y='Distinct CLIP graph sequence (Mb)',
            caption='Conditional subset variability, not a population or fitted-model confidence interval. Full-cohort spread is zero by construction.')
+    if(nrow(gain)) {
+      lower <- ggplot(data,aes(cohort_size,added_bp/1e6))+
+        geom_col(fill='#007873',width=.68,na.rm=TRUE)+
+        facet_wrap(~unit,ncol=2,scales='free_x',drop=FALSE)+
+        scale_x_continuous(breaks=function(x) seq(ceiling(min(x)),floor(max(x))))+
+        labs(title='Additional sequence per new haplotype or individual',
+             subtitle='Change in expected graph span from the previous cohort size, starting at size two.',
+             x='Cohort size',y='Additional sequence (Mb)')
+      figure <- (figure + labs(x=NULL,caption=NULL)) / lower + plot_layout(heights=c(1.2,1))
+    }
   } else {
     figure <- ggplot()+annotate('text',x=0,y=0,label='Variability not estimated; see variability_scope.json')+theme_void()
   }
@@ -61,9 +77,11 @@ if(kind=='variability') {
     'All nodes from the accepted CLIP graph; native odgi degree -d. Mean degree is weighted by nodes, not bases or biological samples. '
   ),file.path(output,report))
 } else stop('Unknown plot kind: ',kind)
-ggsave(file.path(output,paste0(name,'.png')),figure,width=12,height=if(kind=='retained') 9 else 6,dpi=180,bg='white')
-ggsave(file.path(output,paste0(name,'.pdf')),figure,width=12,height=if(kind=='retained') 9 else 6,bg='white',device=cairo_pdf)
+ggsave(file.path(output,paste0(name,'.png')),figure,width=12,height=if(kind %in% c('retained','variability')) 9 else 6,dpi=180,bg='white')
+ggsave(file.path(output,paste0(name,'.pdf')),figure,width=12,height=if(kind %in% c('retained','variability')) 9 else 6,bg='white',device=cairo_pdf)
 if(kind!='degree') file.copy(file.path(input,report),file.path(output,report),overwrite=TRUE)
+if(kind=='variability' && nrow(data)>0 && nrow(gain)>0)
+  cat('\n[Additional expected sequence by cohort size](marginal_growth.tsv)\n',file=file.path(output,report),append=TRUE)
 packages <- c('ggplot2','readr','patchwork','scales')
 write_tsv(data.frame(process='PANGENOME_QC_EXTENSION_PLOTS',tool=c('R',packages),
   version=c(as.character(getRversion()),vapply(packages,function(p) as.character(packageVersion(p)),character(1)))),

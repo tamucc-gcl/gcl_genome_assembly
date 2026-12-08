@@ -136,6 +136,9 @@ def run(rscript,root,case,actual=None):
                 content='\n'.join(f'[Figure]({image})' for image in images)))
         artifacts[-3]['content']+='\n[Partition](sharing_partition.png)\n[Model](growth_model.png)'
         if case=='graph_qc':
+            artifacts[-1]['content']+='\n[PCoA](haplotype_pcoa.png)'
+            artifacts.append(dict(type='pangenome',id='1',path='pangenome/1/variants/swave/swave_pilot_report.md',
+                content='![Density](sv_density.png)'))
             artifacts.append(dict(type='pangenome',id='1',path='pangenome/1/qc/components/component_report.md',
                 content='![Matrix](component_chromosome.png)'))
             artifacts.append(dict(type='pangenome',id='1',path='pangenome/1/qc/reads/read_qc_report.md',
@@ -145,6 +148,9 @@ def run(rscript,root,case,actual=None):
         if case=='graph_qc':
             source+='sample_hap1\tunplaced_1\t200\t150\t0.75\tno\t\t\n'
             source+='sample_hap2\tchr1_1\t2000\t1500\t0.75\tno\t\t\n'
+        if case=='graph_qc':
+            source='\n'.join(row+'\t'+status for row,status in zip(source.splitlines(),[
+                'status','represented_in_clip','no_query_records_in_available_mappings','represented_in_clip']))+'\n'
         artifacts.extend([
             dict(type='graph_review_rows',id='1',path='pangenome/1/representation/source_sequences.tsv',content=source),
             dict(type='graph_review_audit',id='1',path='pangenome/1/representation/source_audit.json',content=json.dumps(dict(input_sequences=3 if case=='graph_qc' else 2))),
@@ -182,6 +188,12 @@ def run(rscript,root,case,actual=None):
         assert 'gretl_heatmap.png' not in visible and 'haplotype_similarity.png' not in visible
         assert 'growth_model.png' not in visible and 'growth.png' not in visible
         assert 'sharing_partition.png' in visible and 'haplotype_comparison.png' in visible
+        main=(out/'assembly_report.md').read_text()
+        overview=hub.split('## Overview\n\n',1)[1].split('<details>',1)[0].strip()
+        assert 'Matching HiFi bases' in overview and main.count(overview)==1
+        for image in ('comparison/haplotype_pcoa.png','variants/swave/sv_density.png'):
+            assert main.count('(pangenome/1/'+image+')')==int(case=='graph_qc')
+        assert visible.count('sv_density.png')==int(case=='graph_qc')
         accounting=out/'reports/main/pangenome_accounting_1.tsv'
         if case=='graph_qc':
             assert '| Component / chromosome correspondence | Completed; descriptive correspondence |' in hub
@@ -190,6 +202,10 @@ def run(rscript,root,case,actual=None):
             assert 'component_chromosome.png' in visible
             assert hub.index('component_chromosome.png')<hub.index('## Pangenome composition')
             assert 'counting each visit' in hub
+            assert 'All source sequences' in hub and 'No path or mapping records' in hub
+            with (out/'reports/main/source_status_1.tsv').open() as handle:
+                spans=list(csv.DictReader(handle,delimiter='\t'))
+            assert sum(int(r['input_bp']) for r in spans)==3200 and sum(int(r['sequences']) for r in spans)==3
             accounting_rows=list(csv.DictReader(accounting.open(),delimiter='\t'))
             assert len(accounting_rows)==2
             assert float(accounting_rows[0]['input_bp'])==1200 and float(accounting_rows[0]['gaf_covered_bp'])==750

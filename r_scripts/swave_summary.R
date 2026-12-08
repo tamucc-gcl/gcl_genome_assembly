@@ -48,7 +48,7 @@ if(nrow(b)){
     b$pct <- 100*b$records/ave(b$records,b$category,FUN=sum)
     p <- ggplot(b,aes(as.numeric(log10_lower)+.05,pct,fill=category))+
         geom_col(width=.098)+facet_wrap(~category,ncol=3)+scale_fill_manual(values=pal)+
-        scale_x_continuous(breaks=0:10,labels=function(x) fmt(10^x),guide=guide_axis(check.overlap=TRUE))+
+        scale_x_continuous(breaks=0:10,labels=function(x) paste(fmt(10^(x%%3)),c("bp","kb","Mb","Gb")[1+x%/%3]),guide=guide_axis(check.overlap=TRUE))+
         guides(fill="none")+labs(title="Affected length by call type",x="Absolute SVLEN (bp, log scale)",y="Measured records within type (%)")
 }
 save_plot("sv_lengths",p,max(4,1.95*ceiling(length(unique(b$category))/3)+1),13)
@@ -65,10 +65,13 @@ save_plot("sv_density",p,max(4,2+.3*length(ch)))
 f <- load_table("filters")
 p <- empty("Swave filters")
 if(nrow(f)){
+    f <- merge(expand.grid(category=cats,filter=unique(f$filter),stringsAsFactors=FALSE),
+               f,by=c("category","filter"),all.x=TRUE)
+    f$records[is.na(f$records)] <- 0
     f$category <- factor(f$category,rev(cats))
     f$pct <- 100*f$records/ave(f$records,f$category,FUN=sum)
     p <- ggplot(f,aes(filter,category,fill=pct))+geom_tile(color="white")+
-        geom_text(aes(label=paste0(fmt(records),"  (",ifelse(pct<.01,"<0.01",sprintf("%.2f",pct)),"%)"),color=pct>52))+
+        geom_text(aes(label=paste0(fmt(records),"  (",ifelse(records==0,"0",ifelse(pct<.01,"<0.01",sprintf("%.2f",pct))),"%)"),color=pct>52))+
         scale_color_manual(values=c("FALSE"="#173147","TRUE"="white"))+
         scale_fill_gradient(low="#edf5f4",high="#005c60",limits=c(0,100))+guides(color="none",fill="none")+
         labs(title="Swave filters by type",subtitle="Record count and percentage within each type",x=NULL,y=NULL)+theme(panel.grid=element_blank())

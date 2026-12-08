@@ -140,12 +140,13 @@ process PANGENOME_PRIVATE_INDEX {
     cpus 1
     memory '2 GB'
     time '1h'
-    conda 'conda-forge::python=3.11'
+    conda 'conda-forge::python=3.11 conda-forge::r-base=4.3.3 conda-forge::r-ggplot2=3.5.2 conda-forge::r-readr=2.1.5'
     publishDir "${params.outdir}/pangenome/${taxid}/private",mode:params.publish_dir_mode,
         pattern:'private/*',saveAs:{it.replaceFirst('^private/','')}
     input:
     tuple val(taxid),val(focals),path(reports,stageAs:'focal??/*')
     path helper
+    path cohort_plotter
     output:
     tuple val(taxid),path('private/private_evidence_report.md'),emit:report
     tuple val(taxid),path('private/*'),emit:files
@@ -154,6 +155,7 @@ process PANGENOME_PRIVATE_INDEX {
     def names=groovy.json.JsonOutput.toJson(focals)
     """
     python3 '${helper}' private-index --focals '${names}' --out private
+    Rscript '${cohort_plotter}' private
     """
 }
 
@@ -195,7 +197,7 @@ workflow PANGENOME_PRIVATE_EVIDENCE {
     PANGENOME_PRIVATE_REPORT(report_inputs,file("${repo}/py_scripts/pangenome_private_report.py"),file("${repo}/r_scripts/pangenome_private_evidence.R"))
     PANGENOME_PRIVATE_INDEX(PANGENOME_PRIVATE_REPORT.out.map { key,meta,p -> tuple(meta.taxid,meta.focal,p) }.groupTuple().map { taxid,focals,reports ->
         def indices=(0..<focals.size()).toList().sort { a,b -> focals[a]<=>focals[b] }
-        tuple(taxid,indices.collect { focals[it] },indices.collect { reports[it] }) },file("${repo}/py_scripts/pangenome_optional.py"))
+        tuple(taxid,indices.collect { focals[it] },indices.collect { reports[it] }) },file("${repo}/py_scripts/pangenome_optional.py"),file("${repo}/r_scripts/pangenome_private_cohort.R"))
     emit:
     report=PANGENOME_PRIVATE_INDEX.out.report
     versions=PANGENOME_PRIVATE_INDEX.out.versions
