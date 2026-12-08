@@ -22,7 +22,7 @@ process PANGENOME_SWAVE_REGION_INPUTS {
 process PANGENOME_SWAVE_NATIVE {
     tag "${taxid}:${part}"
     cpus 8
-    memory '16 GB'
+    memory '32 GB'
     time '24h'
     maxForks 8
     scratch false
@@ -56,6 +56,7 @@ process PANGENOME_SWAVE_REPORT {
     path presenter
     path library
     path plotter
+    path summary
     output:
     tuple val(taxid),path('report/swave_pilot_report.md'),emit:report
     tuple val(taxid),path('report/*'),emit:files
@@ -63,6 +64,7 @@ process PANGENOME_SWAVE_REPORT {
     script:
     """
     python3 '${presenter}' --prepared '${prepared}' --native calls --out report --kind whole
+    python3 '${summary}' --source report --prepared '${prepared}' --out report
     Rscript '${plotter}' report
     python3 - <<'PY'
     import csv,json
@@ -100,7 +102,7 @@ workflow PANGENOME_SWAVE {
     },helper,file("${repo}/py_scripts/swave_chromosome.py"))
     PANGENOME_SWAVE_REPORT(PANGENOME_SWAVE_REGION_INPUTS.out.combine(PANGENOME_SWAVE_NATIVE.out.toList().map { [all:it] })
         .map { taxid,prepared,bundle -> tuple(taxid,prepared,bundle.all.findAll { it[0]==taxid }.collect { it[1] }.sort { it.name }) },
-        file("${repo}/py_scripts/swave_pilot_report.py"),helper,file("${repo}/r_scripts/swave_pilot.R"))
+        file("${repo}/py_scripts/swave_pilot_report.py"),helper,file("${repo}/r_scripts/swave_summary.R"),file("${repo}/py_scripts/swave_summary.py"))
     emit:
     report=PANGENOME_SWAVE_REPORT.out.report
     versions=PANGENOME_SWAVE_REPORT.out.versions

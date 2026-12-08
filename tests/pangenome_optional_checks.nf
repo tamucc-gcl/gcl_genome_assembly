@@ -38,6 +38,8 @@ workflow {
         assert hub.contains('Completed; bounded windows; read availability in evidence')
         assert hub.contains('Completed; whole-CLIP k-mers')
         assert hub.contains('variants/swave/native_calls.png')
+        assert hub.contains('variants/swave/sv_lengths.png')
+        assert !hub.contains('variants/swave/sv_density.png')
         assert hub.contains('private/A/assembly_recovery.png') && hub.contains('private/B/assembly_recovery.png')
         assert hub.contains('pangrowth/report/growth_comparison.png')
         'PASS: native optional consumers and actual main-report collector'

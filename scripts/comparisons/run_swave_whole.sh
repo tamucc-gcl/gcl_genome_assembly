@@ -35,5 +35,5 @@ for name in ['swave_pilot_report.md','native_calls.png','eligibility.tsv','type_
     if not (folder/name).stat().st_size:raise SystemExit('Empty output '+name)
 PY
 tar -czhf "$run.review.tar.gz" "trace-$SLURM_JOB_ID-"*.tsv "nextflow-$SLURM_JOB_ID-"*.log \
-    "results/pangenome/$taxid/variants/swave/"{swave_pilot_report.md,native_calls.png,eligibility.tsv,alternate_coordinates.tsv,unassessed_sites.tsv,type_sizes.tsv,scope.json,native_run.json}
+    "results/pangenome/$taxid/variants/swave/"{swave_pilot_report.md,native_calls.png,sv_*.png,sv_*.tsv,sv_summary.md,eligibility.tsv,alternate_coordinates.tsv,unassessed_sites.tsv,type_sizes.tsv,scope.json,native_run.json}
 echo "$run.review.tar.gz"

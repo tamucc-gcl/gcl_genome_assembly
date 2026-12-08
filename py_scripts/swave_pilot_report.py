@@ -144,8 +144,6 @@ def whole(prepared,native,out):
         f'Scope covers {len(summary):,} reference sequences with raw records. Of {n:,} eligible top-level sites, {len(failures):,} were unassessed due to projection errors. Swave emitted {sum(types.values()):,} split allele records.','',
         f"Of {plan['raw_records']:,} raw records, {alt_records:,} use {plan['alternate_coordinates']:,} graph-derived alternate coordinates. These lack an assembly reference sequence for Swave and were excluded. [Alternate coordinate counts](alternate_coordinates.tsv)",'',
         '[Unassessed sites and coordinates](unassessed_sites.tsv). These sites provide no evidence for presence or absence.','',
-        'Call types — '+(', '.join(f'{k} {v:,}' for k,v in sorted(types.items())) or 'none'),'',
-        '![Affected lengths by call type](native_calls.png)','',
         'The scan includes all raw GREF records. Eligibility requires an exact assembly reference coordinate, a top-level site with at least one allele of 50 bp or longer, supported graph traversals and compatible genotype columns. The first occurrence of a repeated site identifier is retained per chromosome.','',
         '[Eligibility and exclusion counts](eligibility.tsv) · [Counts and absolute lengths by chromosome and type](type_sizes.tsv) · [Scope](scope.json)','',
         '| Reference sequence | Eligible sites | Sites with records | Split records | Evidence |','|---|---:|---:|---:|---|',*details,'']

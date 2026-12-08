@@ -215,7 +215,7 @@ graph_qc_hub <- function(rows,flagged,sources,measurements,members,taxid,audit=N
         target('private_evidence_report.md'),'',details('Recovery and constituent read k-mer measurements by focal individual',figures('private_evidence_report.md')))
     if(available('swave_pilot_report.md')) result <- c(result,'### Structural variation across the graph','',
         str_subset(str_split(rows$content[basename(rows$path)=='swave_pilot_report.md'][[1]],'\n')[[1]],'^Scope |^Call types '),'',
-        figures('swave_pilot_report.md'),
+        figures('swave_pilot_report.md',c('native_calls.png','sv_lengths.png')),
         'Swave can emit multiple allele records per source site. Counts describe records rather than independent events. Original path alleles, source sites with no split call and unique record/genotype join keys are retained. Exact breakpoints, complete cohort frequencies and read validation remain unassessed.','',target('swave_pilot_report.md'),'')
     already_linked <- c('private_evidence_report.md','swave_pilot_report.md','pilot_report.md','source_report.md','component_report.md','read_qc_report.md','gretl_report.md','graph_qc_report.md','node_degree_report.md',
         'graph_evidence_report.md','comparison_report.md','sharing_report.md','sharing_figures.md',
