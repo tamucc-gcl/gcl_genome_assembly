@@ -6,7 +6,6 @@ process PANGENOME_READ_PLAN {
     conda 'conda-forge::python=3.11'
     input:
     tuple val(taxid),path(gbz),path(ledger),val(sources),path(source_files,stageAs:'sources/read??/*')
-    path(reuse)
     path(helpers)
     output:
     tuple val(taxid),path('plan'),emit:files
@@ -17,21 +16,21 @@ process PANGENOME_READ_PLAN {
     ${json}
     JSON
     python3 pangenome_read_qc.py plan --taxid '${taxid}' --gbz '${gbz}' --ledger '${ledger}' --sources sources.json \\
-        --reuse '${reuse}' --count ${params.pangenome_read_qc_count} --seed '${params.pangenome_read_qc_seed}' \\
+        --count ${params.pangenome_read_qc_count} --seed '${params.pangenome_read_qc_seed}' \\
         --mapper '${params.pangenome_read_qc_mapper}' --out plan
     """
 }
 
 process PANGENOME_READ_INDEX {
     tag "${taxid}"
-    cpus { reusing ? 1 : params.pangenome_read_qc_index_cpus as int }
-    memory { reusing ? '4 GB' : params.pangenome_read_qc_index_memory }
+    cpus { params.pangenome_read_qc_index_cpus as int }
+    memory { params.pangenome_read_qc_index_memory }
     time '24h'
     scratch false
     errorStrategy 'terminate'
     conda 'bioconda::vg=1.76.1 conda-forge::python=3.11'
     input:
-    tuple val(taxid),path(gbz),path(plan),val(reusing)
+    tuple val(taxid),path(gbz),path(plan)
     path(helpers)
     output:
     tuple val(taxid),path('bundle'),emit:files
@@ -67,29 +66,28 @@ process PANGENOME_READ_SAMPLE {
     time '12h'
     conda 'conda-forge::python=3.11'
     input:
-    tuple val(taxid),val(sample),path(reads),val(prior)
+    tuple val(taxid),val(sample),path(reads)
     path(helpers)
     output:
     tuple val(taxid),val(sample),path('sampled'),emit:files
     script:
-    def reuse=prior ? "--reuse '${prior}'" : ''
     """
     python3 pangenome_read_qc.py sample --sample '${sample}' --reads '${reads}' --count ${params.pangenome_read_qc_count} \\
-        --seed '${params.pangenome_read_qc_seed}' ${reuse} --out sampled
+        --seed '${params.pangenome_read_qc_seed}' --out sampled
     """
 }
 
 process PANGENOME_READ_ALIGN {
     tag "${taxid}:${sample}:${params.pangenome_read_qc_mapper}"
-    cpus { reusing ? 1 : params.pangenome_read_qc_cpus as int }
-    memory { reusing ? '4 GB' : params.pangenome_read_qc_mapper=='giraffe' ? params.pangenome_read_qc_memory : params.pangenome_read_qc_graphaligner_memory }
+    cpus { params.pangenome_read_qc_cpus as int }
+    memory { params.pangenome_read_qc_mapper=='giraffe' ? params.pangenome_read_qc_memory : params.pangenome_read_qc_graphaligner_memory }
     time '24h'
     maxForks (params.pangenome_read_qc_max_forks as int)
     scratch false
     errorStrategy 'terminate'
     conda { params.pangenome_read_qc_mapper=='giraffe' ? 'bioconda::vg=1.76.1 conda-forge::python=3.11' : 'bioconda::graphaligner=1.0.20 conda-forge::python=3.11' }
     input:
-    tuple val(taxid),val(sample),path(reads),path(bundle),path(plan),val(reusing)
+    tuple val(taxid),val(sample),path(reads),path(bundle),path(plan)
     path(helpers)
     output:
     tuple val(taxid),val(sample),path('alignment'),emit:files
@@ -155,36 +153,38 @@ workflow PANGENOME_READ_QC {
     take:
     ch_graph  // taxid, biological CLIP GBZ, audited identity ledger
     ch_hifi   // meta, full-individual HiFi FASTQ; never Hi-C or phased assembly sequence
-    reuse
     helpers
     plotter
     main:
     if(!(params.pangenome_read_qc_mapper in ['giraffe','graphaligner'])) error 'pangenome_read_qc_mapper must be giraffe or graphaligner'
     if((params.pangenome_read_qc_cpus as int)<3 || (params.pangenome_read_qc_max_forks as int)<1) error 'Read QC needs >=3 CPUs and >=1 concurrent task'
-    inputs=ch_graph.combine(ch_hifi.map { meta,reads -> [sample:meta.sample.toString(),reads:reads.toAbsolutePath().toString()] }.toList().map { rows -> [sources:rows] })
+    inputs=ch_graph.combine(ch_hifi.map { meta,reads -> [sample:meta.sample.toString(),reads:reads] }.toList().map { rows -> [sources:rows] })
         .map { taxid,gbz,ledger,payload ->
             def lines=ledger.readLines()
             def column=(lines[0].split('\t') as List).indexOf('sample')
             if(column<0) error 'Graph identity ledger lacks sample column'
             def members=lines.drop(1).findAll { it }.collect { it.split('\t',-1)[column] } as Set
             def selected=payload.sources.findAll { it.sample in members }.sort { a,b -> a.sample<=>b.sample }
-            tuple(taxid,gbz,ledger,selected,selected.collect { file(it.reads,checkIfExists:true) }) }
-    PANGENOME_READ_PLAN(inputs,reuse,helpers)
+            def sources=selected.collect { [sample:it.sample,reads:it.reads.toString()] }
+            tuple(taxid,gbz,ledger,sources,selected.collect { it.reads }) }
+    PANGENOME_READ_PLAN(inputs,helpers)
     active=PANGENOME_READ_PLAN.out.files.filter { taxid,plan -> new groovy.json.JsonSlurper().parseText(plan.resolve('read_qc_scope.json').text).cases.size()>0 }
     graph_inputs=ch_graph.join(active).map { taxid,gbz,ledger,plan ->
-        tuple(taxid,gbz,plan,!!new groovy.json.JsonSlurper().parseText(plan.resolve('read_qc_scope.json').text).reuse_bundle) }
+        tuple(taxid,gbz,plan) }
     PANGENOME_READ_INDEX(graph_inputs,helpers)
     PANGENOME_READ_REFERENCE(PANGENOME_READ_INDEX.out.files.join(ch_graph).join(active)
         .map { taxid,bundle,gbz,ledger,plan -> tuple(taxid,bundle,ledger,new groovy.json.JsonSlurper().parseText(plan.resolve('read_qc_scope.json').text).gbz_sha256) },helpers)
-    samples=active.flatMap { taxid,plan ->
-        def scope=new groovy.json.JsonSlurper().parseText(plan.resolve('read_qc_scope.json').text)
-        scope.cases.collect { r -> tuple(taxid,r.sample,file(r.reads,checkIfExists:true),r.reuse.sampled ?: '') }
+    samples=active.join(inputs).flatMap { taxid,plan,gbz,ledger,sources,reads ->
+        def scope = new groovy.json.JsonSlurper().parseText(plan.resolve('read_qc_scope.json').text)
+        scope.cases.collect { r ->
+            def i = sources.findIndexOf { it.sample == r.sample }
+            if (i < 0) error "Missing current HiFi reads for ${r.sample}"
+            tuple(taxid,r.sample,reads[i])
+        }
     }
     PANGENOME_READ_SAMPLE(samples,helpers)
-    PANGENOME_READ_ALIGN(PANGENOME_READ_SAMPLE.out.files.combine(PANGENOME_READ_INDEX.out.files,by:0).combine(active,by:0)
-        .map { taxid,sample,reads,bundle,plan ->
-            def scope=new groovy.json.JsonSlurper().parseText(plan.resolve('read_qc_scope.json').text)
-            tuple(taxid,sample,reads,bundle,plan,!!scope.cases.find { it.sample==sample }.reuse[params.pangenome_read_qc_mapper]) },helpers)
+    PANGENOME_READ_ALIGN(PANGENOME_READ_SAMPLE.out.files.combine(PANGENOME_READ_INDEX.out.files,by:0)
+        .combine(active,by:0),helpers)
     PANGENOME_READ_SUMMARY(PANGENOME_READ_ALIGN.out.files.combine(PANGENOME_READ_REFERENCE.out.files,by:0),helpers)
     PANGENOME_READ_REPORT(PANGENOME_READ_PLAN.out.files.combine(PANGENOME_READ_SUMMARY.out.files.toList().map { rows -> [rows:rows] })
         .combine(PANGENOME_READ_INDEX.out.files.toList().map { rows -> [rows:rows] })

@@ -1,0 +1,8 @@
+# Limit this project's Codex runs to the workspace and deny escalation.
+sandbox_mode = "workspace-write"
+approval_policy = "never"
+
+[sandbox_workspace_write]
+writable_roots = []
+exclude_slash_tmp = true
+exclude_tmpdir_env_var = true

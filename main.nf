@@ -88,6 +88,10 @@ if (!params.sample_sheet) {
 if (params.run_blobtools_evidence) {
     error 'The legacy --run_blobtools_evidence switch is retired. For optional full post-FCS searches use --run_contamination_evidence true with the documented database settings.'
 }
+if (params.containsKey('pangenome_optional_inputs') && params.pangenome_optional_inputs)
+    error 'Remove --pangenome_optional_inputs. Private evidence and Swave now use the current graph and assemblies.'
+if (params.containsKey('pangenome_read_qc_reuse') && params.pangenome_read_qc_reuse)
+    error 'Remove --pangenome_read_qc_reuse. Read QC uses the current graph and reads with Nextflow -resume.'
 // Retired prototypes are not working optional analyses. Keep future scope explicit.
 ['pangenome_2d_viz','pangenome_private_analysis','pangenome_classify',
  'pangenome_progressive','pangenome_untangle','pangenome_inv_rescue'].each { option ->
@@ -624,8 +628,19 @@ workflow {
     ========================================================================================
     */
     ch_meryl_db = Channel.empty()
-    if (qc_on) {
-        BUILD_MERYL_DB(ch_qc_reads)
+    def privateOn = params.run_pangenome && !params.pangenome_validate_only && params.pangenome_private_evidence
+    if (qc_on || privateOn) {
+        // With assembly QC disabled, count only contributor HiFi reads for eligible graphs.
+        merylInputs = ch_qc_reads
+        if (!qc_on) {
+            merylInputs = ASSEMBLY_ELIGIBILITY.out.manifest.flatMap { manifest ->
+                new groovy.json.JsonSlurper().parse(manifest).cohorts.findAll { it.ready }
+                    .collectMany { it.members.collect { member -> member.sample.toString() } }.unique()
+            }.map { sample -> tuple(sample, true) }
+             .join(READ_PREPARATION.out.hifi.map { meta, reads -> tuple(meta.sample.toString(), meta, reads) })
+             .map { sample, selected, meta, reads -> tuple(meta, reads) }
+        }
+        BUILD_MERYL_DB(merylInputs)
         ch_meryl_db = BUILD_MERYL_DB.out.meryl_db
         ch_versions = ch_versions.mix(BUILD_MERYL_DB.out.versions)
     }
@@ -634,7 +649,7 @@ workflow {
     // Species names are derived from each sample's resolved taxonomy.)
     ch_species_by_taxid = ch_taxonomy.map { taxid, tax -> tuple(taxid.toString(), tax.name) }
 
-    PANGENOME(ASSEMBLY_ELIGIBILITY.out.manifest,READ_PREPARATION.out.hifi)
+    PANGENOME(ASSEMBLY_ELIGIBILITY.out.manifest, READ_PREPARATION.out.hifi, ch_meryl_db)
     ASSEMBLY_SV(ASSEMBLY_ELIGIBILITY.out.manifest)
     ch_versions = ch_versions.mix(ASSEMBLY_SV.out.versions)
     ch_versions = ch_versions.mix(PANGENOME.out.versions)

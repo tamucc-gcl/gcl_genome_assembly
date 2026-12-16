@@ -292,7 +292,6 @@ pangenome_read_qc	true
 pangenome_read_qc_mapper	'giraffe'
 pangenome_read_qc_count	10000
 pangenome_read_qc_seed	'graph-read-qc-01'
-pangenome_read_qc_reuse	''
 pangenome_read_qc_cpus	10
 pangenome_read_qc_memory	'80 GB'
 pangenome_read_qc_graphaligner_memory	'160 GB'
@@ -301,7 +300,6 @@ pangenome_read_qc_index_memory	'160 GB'
 pangenome_read_qc_max_forks	2
 pangenome_private_evidence	false
 pangenome_swave	false
-pangenome_optional_inputs	''
 pangenome_pangrowth	false
 pangenome_pangrowth_ks	'21'
 pangenome_pangrowth_archive	'https://codeload.github.com/gi-bielefeld/pangrowth/tar.gz/ed36fa75b873d280a937280ec2421ae724b36424'

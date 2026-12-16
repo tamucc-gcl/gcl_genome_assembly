@@ -23,7 +23,6 @@ that private sequence is absent elsewhere.
 | `pangenome_read_qc_graphaligner_memory` | `160 GB` | Optional GraphAligner allocation |
 | `pangenome_read_qc_index_cpus` | `16` | Shared native preparation CPUs |
 | `pangenome_read_qc_index_memory` | `160 GB` | Shared preparation memory; target-memory hint uses 85% |
-| `pangenome_read_qc_reuse` | empty | Explicit validated handoff JSON |
 
 VG 1.76.1 and GraphAligner 1.0.20 are pinned. Giraffe uses native `hifi` mode and
 long-read indexes. GraphAligner uses `-x vg --precise-clipping 0.9`; its normal
@@ -33,8 +32,8 @@ execution. No packages are installed within an evidence or plotting task.
 
 Full FASTQs are scanned without mapping-dependent selection: keep the lowest
 SHA-256 values of `seed + NUL + read ID`, without replacement. Read order does
-not change the selected FASTQ. Duplicate IDs, malformed reads, unavailable
-requested counts and changed reuse fingerprints fail explicitly. Source reads
+not change the selected FASTQ. Duplicate IDs, malformed reads and unavailable
+requested counts fail explicitly. Source reads
 remain whole-individual data; the same individual's haplotypes do not cause
 duplicate sampling. Contributors lacking HiFi input have a reasoned skip; no
 Hi-C, ONT or shotgun substitution is made by this branch. Mixed cohorts can
@@ -80,9 +79,7 @@ an assembly error. A very short alignment can have MAPQ 60; read detection and
 operation-level fractions must be read together. MAPQ 255 remains unavailable.
 There is no automatic biological pass/fail threshold or heuristic second pass.
 
-## Reusing evidence
+## Resume
 
-Leave `pangenome_read_qc_reuse` empty for fresh mapping. An explicit handoff
-requires the original inputs and matching evidence. Preserve the original work
-directories when importing existing mappings. Use ordinary Nextflow resume for
-repeat runs with unchanged inputs.
+Use Nextflow `-resume` with the same launch and work directories. Indexing,
+sampling and alignment use the current graph and current HiFi inputs.

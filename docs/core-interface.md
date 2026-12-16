@@ -8,8 +8,7 @@ Changing this contract requires documentation and relevant regression checks.
 Accepted optional pangenome consumers are documented in
 [combined pangenome integration](pangenome-integration.md). Private/accessory
 measurement windows, whole-graph Swave and whole-CLIP Pangrowth each default to
-off. Private evidence and Swave use explicit input manifests. Pangrowth takes
-its inputs from the graph workflow.
+off. All three use the graph and cohort outputs of the current run.
 
 ## Entry points and configuration
 
@@ -28,7 +27,7 @@ The Hi-C table is optional. Relative read paths resolve against the table contai
 them, not the launch directory. Explicit CLI settings override the parameter file.
 Default values live in [nextflow.config](../nextflow.config); execution profiles
 contain site resource/storage settings and must be adapted for another cluster.
-The [default inventory](parameter-defaults.tsv) records 372 parameter declarations before profile, file or CLI overrides. The inventory includes legacy switches and does
+The [default inventory](parameter-defaults.tsv) records 370 parameter declarations before profile, file or CLI overrides. The inventory includes legacy switches and does
 not guarantee that every advanced parameter is appropriate for another organism.
 
 Use `--publish_dir_mode symlink` for symbolic links and preserve their work

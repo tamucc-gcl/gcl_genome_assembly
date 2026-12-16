@@ -1,3 +1,21 @@
+process PANGENOME_SWAVE_SOURCE {
+    cpus 1
+    memory '2 GB'
+    time '1h'
+    conda 'conda-forge::python=3.12'
+    input:
+    val enabled
+    path planner
+    path helper
+    path library
+    output:
+    path 'swave_source'
+    script:
+    """
+    python3 '${planner}' fetch
+    """
+}
+
 process PANGENOME_SWAVE_REGION_INPUTS {
     cpus 1
     memory '128 GB'
@@ -6,16 +24,23 @@ process PANGENOME_SWAVE_REGION_INPUTS {
     errorStrategy 'terminate'
     conda 'conda-forge::python=3.11 bioconda::pysam=0.22.1'
     input:
-    tuple val(taxid),path(manifest),path(graph),path(raw_vcf),path(raw_indexes),path(assemblies,stageAs:'assemblies/*'),path(ledger)
+    tuple val(taxid),path(graph),path(raw_vcf),path(raw_indexes),path(ledger),val(records),path(assemblies,stageAs:'assemblies/*')
     path helper
     path library
-    path validator
+    path planner
+    path common
     output:
     tuple val(taxid),path('prepared')
     script:
+    def data = groovy.json.JsonOutput.toJson([taxid:taxid,assemblies:records])
+    def index = raw_indexes ? " --index '${raw_indexes}'" : ''
     """
-    python3 '${validator}' swave --manifest '${manifest}' --graph '${graph}' --vcf '${raw_vcf}' --ledger '${ledger}' --taxid '${taxid}'
-    python3 '${helper}' --manifest '${manifest}' --out prepared
+    set -euo pipefail
+    cat > cohort.json <<'JSON'
+    ${data}
+    JSON
+    python3 '${planner}' inputs --spec cohort.json --graph '${graph}' --vcf '${raw_vcf}' --ledger '${ledger}'${index}
+    python3 '${helper}' --manifest inputs.json --out prepared
     """
 }
 
@@ -29,7 +54,7 @@ process PANGENOME_SWAVE_NATIVE {
     errorStrategy 'terminate'
     conda "${moduleDir}/../environments/swave.yml"
     input:
-    tuple val(taxid),val(part),path(prepared),path(source)
+    tuple val(taxid),val(part),path(prepared),path(assemblies,stageAs:'assemblies/*'),path(source)
     path helper
     path runner
     output:
@@ -81,25 +106,22 @@ process PANGENOME_SWAVE_REPORT {
 
 workflow PANGENOME_SWAVE {
     take:
-    graphs // taxid, current matched GREF GFA, raw VCF, index, identity ledger
-    settings
+    graphs // taxid, GREF GFA, raw VCF, optional index, audit ledger, member records, FASTAs
     main:
-    repo="${moduleDir}/.."
-    helper=file("${repo}/py_scripts/swave_runtime.py",checkIfExists:true)
-    manifests=Channel.fromList(settings).map { r ->
-        def p=file(r.manifest,checkIfExists:true)
-        def m=new groovy.json.JsonSlurper().parse(p)
-        tuple(m.taxid.toString(),p,m.members.collect { file(it.fasta,checkIfExists:true) },file(r.source,checkIfExists:true))
-    }.combine(graphs.toList().map { [rows:it] }).map { taxid,p,members,source,current ->
-        if(!current.rows.any { it[0].toString()==taxid }) error "Swave species ${taxid} has no active current graph"
-        tuple(taxid,p,members,source)
-    }
-    PANGENOME_SWAVE_REGION_INPUTS(graphs.combine(manifests,by:0).map { taxid,gfa,vcf,index,ledger,p,members,source -> tuple(taxid,p,gfa,vcf,index,members,ledger) },
-        file("${repo}/py_scripts/prepare_swave_region.py"),helper,file("${repo}/py_scripts/pangenome_optional.py"))
-    PANGENOME_SWAVE_NATIVE(PANGENOME_SWAVE_REGION_INPUTS.out.combine(manifests,by:0).flatMap { taxid,prepared,p,members,source ->
-        def plan=new groovy.json.JsonSlurper().parseText(prepared.resolve('plan.json').text)
-        plan.parts.keySet().sort().collect { part -> tuple(taxid,part,prepared.resolve(part),source) }
-    },helper,file("${repo}/py_scripts/swave_chromosome.py"))
+    repo = "${moduleDir}/.."
+    helper = file("${repo}/py_scripts/swave_runtime.py",checkIfExists:true)
+    planner = file("${repo}/py_scripts/prepare_swave_inputs.py",checkIfExists:true)
+    library = file("${repo}/py_scripts/pangenome_optional.py",checkIfExists:true)
+    PANGENOME_SWAVE_REGION_INPUTS(graphs,
+        file("${repo}/py_scripts/prepare_swave_region.py"),helper,planner,library)
+    parts = PANGENOME_SWAVE_REGION_INPUTS.out.join(graphs)
+        .flatMap { taxid,prepared,graph,raw,index,ledger,records,fastas ->
+            def plan = new groovy.json.JsonSlurper().parseText(prepared.resolve('plan.json').text)
+            plan.parts.keySet().sort().collect { part -> tuple(taxid,part,prepared.resolve(part),fastas) }
+        }
+    PANGENOME_SWAVE_SOURCE(parts.map { row -> true }.unique(),planner,helper,library)
+    PANGENOME_SWAVE_NATIVE(parts.combine(PANGENOME_SWAVE_SOURCE.out),
+        helper,file("${repo}/py_scripts/swave_chromosome.py"))
     PANGENOME_SWAVE_REPORT(PANGENOME_SWAVE_REGION_INPUTS.out.combine(PANGENOME_SWAVE_NATIVE.out.toList().map { [all:it] })
         .map { taxid,prepared,bundle -> tuple(taxid,prepared,bundle.all.findAll { it[0]==taxid }.collect { it[1] }.sort { it.name }) },
         file("${repo}/py_scripts/swave_report.py"),helper,file("${repo}/r_scripts/swave_summary.R"),file("${repo}/py_scripts/swave_summary.py"))

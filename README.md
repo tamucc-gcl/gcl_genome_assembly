@@ -80,7 +80,7 @@ Off, N/A and ? indicate disabled, out of scope and unavailable checks respective
 | Contamination | Contig FCS-adaptor and GX cleanup, final audit | The final screen preserves the exact FASTA. See [FCS and optional full BlobTools evidence](docs/contamination.md). |
 | Pairwise comparisons | Off | Enable `--run_post_assembly true` and keep `--run_pairwise_alignments true`. |
 | Pangenome | Off | Enable `--run_pangenome true` for eligible species. Graph QC includes ODGI/MultiQC, Gretl and sampled HiFi mapping when applicable. Panacus and graph relationships are enabled by default within this branch. |
-| Extra graph analyses | Off | [Private/accessory evidence, whole-graph Swave and Pangrowth](docs/pangenome-integration.md) have separate switches. Use the [manifest preparation helpers](docs/pangenome-integration.md#prepare-optional-inputs) for private evidence and Swave. |
+| Extra graph analyses | Off | [Private/accessory evidence, whole-graph Swave and Pangrowth](docs/pangenome-integration.md) have separate switches. Each uses current workflow outputs. |
 | Demographic history | Off | Enable `--run_psmc true` for eligible diploid individuals. [PSMC](docs/psmc.md) supports paired assemblies or a single representation with full HiFi reads. |
 
 A single assembly can be reported without a graph. The default graph minimum is

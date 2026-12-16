@@ -21,13 +21,21 @@ def report(manifest,windows,out):
     alignments=[r for path in sorted(Path('.').glob('assembly*/evidence/assembly_evidence.tsv')) for r in rows(path)]
     kmers=[r for path in sorted(Path('.').glob('read*/evidence/read_kmer_evidence.tsv')) for r in rows(path)]
     n=len(rows(windows/'regions.tsv'))
+    if n==0:
+        if scope['status']!='no_eligible_windows' or alignments or kmers:
+            raise ValueError('Inconsistent empty window scope')
+        (out/'private_evidence_report.md').write_text(
+            f"# Private and accessory sequence for {scope['focal']}\n\n"
+            f"No eligible {m['window']:,} bp windows were found. Assembly and read comparisons were skipped.\n\n"
+            "[Window selection](sampling_scope.tsv) · [Read availability](read_availability.tsv)\n")
+        return
     if len(alignments)!=n*len(m['targets']):raise ValueError('Incomplete assembly evidence matrix')
     if len(kmers)!=n*sum(r['status']=='available' for r in m['reads']):raise ValueError('Incomplete read evidence matrix')
     table(out/'assembly_evidence.tsv',alignments)
     if kmers:table(out/'read_kmer_evidence.tsv',kmers)
     text=f"""# Private and accessory sequence: sampled windows
 
-Focal individual: **{m['focal']}**. Cohort: {scope['haplotypes']} observed haplotypes from {scope['individuals']} individuals.
+Focal individual: **{scope['focal']}**. Cohort: {scope['haplotypes']} observed haplotypes from {scope['individuals']} individuals.
 These measurements describe sampled windows. They cannot establish novelty.
 
 ![Assembly sequence recovery](assembly_recovery.png)
@@ -56,7 +64,7 @@ Distinct graph bp: {scope['graph_distinct_bp']:,}; H=1 bp: {scope['graph_haploty
 {sum(r['status']=='available' for r in m['reads'])} of {len(m['reads'])} individual databases available. [Availability and source verification](read_availability.tsv).
 """
     if kmers:text+='\n![Full-read k-mer presence](read_kmers.png)\n\n[All read k-mer measurements](read_kmer_evidence.tsv).\n'
-    else:text+='\nRead evidence is **not assessed**. No full-read databases were built automatically.\n'
+    else:text+='\nRead evidence is **not assessed**. No contributing individual has a HiFi read database for this graph.\n'
     text+="""
 Each window uses distinct canonical ACGT k-mers (k and valid-position denominators are recorded); N-containing positions are excluded. Native meryl intersection retains the full-read database's counts. Missing valid mers have count zero; windows with no valid mers have unavailable fractions. Multiplicity summaries include zeros.
 

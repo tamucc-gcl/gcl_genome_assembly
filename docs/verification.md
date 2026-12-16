@@ -31,9 +31,9 @@ assemblers, the contents of the final reports or optional graph calculations.
    Inspect the contig and final FCS reports separately. Confirm the requested
    Hi-C QC stages, organelle outputs and any enabled PSMC fits.
 3. For eligible species, reconcile the graph ledger with the assemblies, review
-   source representation and check the mapping sample sizes. Prepare [optional
-   inputs](pangenome-integration.md#prepare-optional-inputs) against that same
-   graph before enabling the corresponding consumers.
+   source representation and check the mapping sample sizes. Check [optional
+   analyses](pangenome-integration.md#optional-analyses) on a fresh launch and
+   confirm that each species uses the correct contributors and current graph.
 4. Review the rendered figures and retained tables. Check counts, units,
    coordinate labels and missing evidence. Inspect the main and species reports
    and run the published-link validator with `run` pointing to the full run.

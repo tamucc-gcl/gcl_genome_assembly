@@ -19,6 +19,7 @@ workflow PANGENOME {
     take:
     ch_eligibility_manifest
     ch_hifi
+    ch_meryl_db
     main:
     ch_versions = Channel.empty()
     ch_report = Channel.empty()
@@ -47,20 +48,14 @@ workflow PANGENOME {
                 error 'Private evidence requires accepted pangenome_growth membership tables'
             if(params.pangenome_pangrowth && (!params.pangenome_growth || !params.pangenome_gretl))
                 error 'Pangrowth requires accepted growth tables and Gretl scope accounting'
-            def optional=[private:[],swave:[]]
-            if((params.pangenome_private_evidence || params.pangenome_swave) && params.pangenome_optional_inputs)
-                optional=new groovy.json.JsonSlurper().parse(file(params.pangenome_optional_inputs,checkIfExists:true))
-            if(params.pangenome_private_evidence && !optional.private) error 'Configure private manifests in --pangenome_optional_inputs'
-            if(params.pangenome_swave && !optional.swave) error 'Configure Swave manifests/source in --pangenome_optional_inputs'
-            def privateKeys=[]
-            (params.pangenome_private_evidence ? (optional.private ?: []) : []).each { r ->
-                def m=new groovy.json.JsonSlurper().parse(file(r.manifest,checkIfExists:true))
-                if(!(m.taxid.toString()==~ /[0-9]+/) || !(m.focal==~ /[A-Za-z0-9_.-]+/)) error 'Unsafe optional private scope identity'
-                privateKeys.add(m.taxid.toString()+'__'+m.focal)
+            // Keep identifiers and actual upstream Path objects together. Never discover
+            // graph inputs through publication directories or previous run metadata.
+            members = ch_cohorts.map { taxid, ref, names, fastas, contigs, cohort ->
+                def records = cohort.members.withIndex().collect { member, i ->
+                    [id:member.id, sample:member.sample, name:fastas[i].name]
+                }
+                tuple(taxid, records, fastas)
             }
-            if(privateKeys.size()!=privateKeys.unique(false).size()) error 'Duplicate private focal scope'
-            def swaveKeys=(params.pangenome_swave ? (optional.swave ?: []) : []).collect { r -> new groovy.json.JsonSlurper().parse(file(r.manifest,checkIfExists:true)).taxid.toString() }
-            if(swaveKeys.any { !(it==~ /[0-9]+/) } || swaveKeys.size()!=swaveKeys.unique(false).size()) error 'Swave requires one Swave manifest per species'
             PANGENOME_ANALYSIS(PANGENOME_CONSTRUCTION.out.clip_stats_input,
                 PANGENOME_CONSTRUCTION.out.clip_sharing_input, ch_eligibility_manifest)
             ch_report = ch_report.mix(PANGENOME_ANALYSIS.out.report)
@@ -77,15 +72,13 @@ workflow PANGENOME {
             ch_summary = PANGENOME_ANALYSIS.out.summary
             ch_optional_versions=Channel.empty()
             if(params.pangenome_private_evidence) {
-                PANGENOME_PRIVATE_EVIDENCE(PANGENOME_CONSTRUCTION.out.clip_sharing_input,
-                    PANGENOME_ANALYSIS.out.sharing_tables,optional.private)
+                PANGENOME_PRIVATE_EVIDENCE(PANGENOME_CONSTRUCTION.out.clip_sharing_input.join(members),
+                    PANGENOME_ANALYSIS.out.sharing_tables, ch_hifi, ch_meryl_db)
                 ch_report=ch_report.mix(PANGENOME_PRIVATE_EVIDENCE.out.report)
                 ch_optional_versions=ch_optional_versions.mix(PANGENOME_PRIVATE_EVIDENCE.out.versions)
             }
             if(params.pangenome_swave) {
-                PANGENOME_SWAVE(PANGENOME_CONSTRUCTION.out.swave_input.map { taxid,files,ledger ->
-                    if(files.any { it==null }) error 'Swave needs the matched GREF raw VCF/index and GFA; normalized VCF is unsupported'
-                    tuple(taxid,files[0],files[1],files[2],ledger) },optional.swave)
+                PANGENOME_SWAVE(PANGENOME_CONSTRUCTION.out.swave_input.join(members))
                 ch_report=ch_report.mix(PANGENOME_SWAVE.out.report)
                 ch_optional_versions=ch_optional_versions.mix(PANGENOME_SWAVE.out.versions)
             }
@@ -122,7 +115,6 @@ workflow PANGENOME {
             if(params.pangenome_read_qc) {
                 PANGENOME_READ_QC(PANGENOME_CONSTRUCTION.out.clip_stats_input.join(PANGENOME_CONSTRUCTION.out.identities)
                     .map { taxid,gbz,og,ledger -> tuple(taxid,gbz,ledger) },ch_hifi,
-                    params.pangenome_read_qc_reuse ? file(params.pangenome_read_qc_reuse,checkIfExists:true) : file("${projectDir}/assets/NO_READ_QC_REUSE",checkIfExists:true),
                     ['pangenome_read_qc.py','pangenome_read_alignments.py'].collect { file("${projectDir}/py_scripts/${it}",checkIfExists:true) },
                     file("${projectDir}/r_scripts/pangenome_read_qc.R",checkIfExists:true))
                 ch_report=ch_report.mix(PANGENOME_READ_QC.out.report,PANGENOME_READ_QC.out.files.flatMap { taxid,files ->

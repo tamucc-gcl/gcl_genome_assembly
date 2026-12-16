@@ -27,10 +27,7 @@ if(!interactive()){
     }
   }
 } else {
-  input_dir <- 'C:/Users/jdsel/Downloads/summary/Sde-CBau_104_Ex1_qc_inputs'
-  output_dir <- 'C:/Users/jdsel/Downloads/summary'
-  sample_id <- 'Sde-CBau_104_Ex1'
-  qc_label <- 'contig'
+  stop("Supply the QC inputs and sample identity through the pipeline command line.")
 }
 
 message("Input directory: ", input_dir)

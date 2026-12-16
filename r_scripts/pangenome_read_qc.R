@@ -21,7 +21,6 @@ if(length(files)) {
       sampling$seed==scope$seed,timing$exit_code==0,x$mapper==scope$mapper)
     x$mapping_wall_minutes <- timing$wall_seconds/60
     x$mapping_peak_rss_gib <- timing$peak_rss_kib/1024^2
-    x$reused_alignment <- file.exists(file.path(directory,'reuse.json'))
     x$evidence <- substring(directory,nchar(root)+2)
     x
   })
@@ -74,23 +73,23 @@ if(length(files)) {
     'Each sampled read contributes one count. Labels come from reference paths in the exact mapped GBZ internal node space; no ODGI ID substitution is used. A read with nodes on multiple reference labels or shared ambiguous nodes stays explicit. A named footprint may also include graph nodes absent from the reference paths; the per-read table flags this. Unplaced/composite reference paths, nodes absent from reference paths and unmapped reads remain explicit. These are read footprints, not normalized chromosome coverage, physical read coordinates or validation of private-sequence absence.','',
     '[All chromosome counts](read_qc_chromosome_counts.tsv)','',
     '## Retained evidence','',
-    '| Individual | Reads with any alignment | Paired query bp (%) | Matching query bp (%) | Multiple-record reads | Mapping minutes | Peak RSS GiB | Reused | Evidence |',
-    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- | --- |')
+    '| Individual | Reads with any alignment | Paired query bp (%) | Matching query bp (%) | Multiple-record reads | Mapping minutes | Peak RSS GiB | Evidence |',
+    '| --- | ---: | ---: | ---: | ---: | ---: | ---: | --- |')
   for(i in seq_len(nrow(summary))) {
     x <- summary[i,];d <- x$evidence
-    lines <- c(lines,sprintf('| %s | %s / %s | %.2f | %.2f | %s | %.2f | %.1f | %s | [Reads](%s/read_qc_per_read.tsv), [GAF](%s/alignments.gaf.gz), [sampling](%s/sampling.json), [command/timing](%s/mapping.json), [reference scope](%s/chromosome_scope.json) |',
+    lines <- c(lines,sprintf('| %s | %s / %s | %.2f | %.2f | %s | %.2f | %.1f | [Reads](%s/read_qc_per_read.tsv), [GAF](%s/alignments.gaf.gz), [sampling](%s/sampling.json), [command/timing](%s/mapping.json), [reference scope](%s/chromosome_scope.json) |',
       x$sample,x$mapped_reads,x$reads,100*x$paired_query_fraction,100*x$matching_query_fraction,x$multi_record_reads,
-      x$mapping_wall_minutes,x$mapping_peak_rss_gib,x$reused_alignment,d,d,d,d,d))
+      x$mapping_wall_minutes,x$mapping_peak_rss_gib,d,d,d,d,d))
     version <- readLines(file.path(root,d,'mapper_version.txt'),warn=FALSE)[1]
     versions <- rbind(versions,data.frame(process='PANGENOME_READ_QC',tool=x$mapper,version=version))
     versions <- rbind(versions,as.data.frame(read_tsv(file.path(root,d,'reference_versions.tsv'),show_col_types=FALSE)))
   }
-  lines <- c(lines,'','Mapping times include native graph loading/seeding and alignment; reused rows show the original measured mapping resources. They exclude shared index construction and current summarization. Source commands, mapper versions and retained alignments remain available.','',
+  lines <- c(lines,'','Mapping times include native graph loading/seeding and alignment. They exclude shared index construction and current summarization. Source commands, mapper versions and retained alignments remain available.','',
     'Any emitted alignment can be very short. Low paired/matching fraction can reflect mapper limitations, repeats, split reads or graph representation. Multiple records are not automatically errors; MAPQ is not assumed comparable between methods and 255 means unavailable. Contributing reads provide consistency evidence, not an independent truth set. No automatic biological pass/fail or second-pass routing is applied.','')
   index <- fromJSON(file.path(root,'index/index.json'))
   lines <- c(lines,'## Shared preparation','',
-    if(!is.null(index$wall_seconds)) sprintf('Native index construction: %.2f minutes; %.1f GiB peak RSS. These are original measurements when the index bundle is reused.',index$wall_seconds/60,index$peak_rss_kib/1024^2) else 'No separate mapper index required; GraphAligner preparation is included in mapping.',
-    '',paste0('Index bundle reused: ',file.exists(file.path(root,'index/reuse.json')),'.'),'',
+    if(!is.null(index$wall_seconds)) sprintf('Native index construction: %.2f minutes; %.1f GiB peak RSS.',index$wall_seconds/60,index$peak_rss_kib/1024^2) else 'No separate mapper index required; GraphAligner preparation is included in mapping.',
+    '',
     '[Index measurement/command](index/index.json) · [Exact graph/index fingerprints](index/sha256.tsv) · [Input scope](read_qc_scope.json)','')
 } else lines <- c(lines,'','No eligible HiFi input for this cohort; no indexes or mappings were requested.','')
 writeLines(lines,file.path(root,'read_qc_report.md'),useBytes=TRUE)

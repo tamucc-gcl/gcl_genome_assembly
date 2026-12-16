@@ -164,7 +164,6 @@ def prepare(gfa,ledger,sharing,focal,out,window=1000,quota=50,seed='private-evid
                 control=dict(pool[index]);control['control_for']=r['region_id'];matched.append(control)
             else:missing.append(dict(region_id=r['region_id'],reason='No unused same-assembly/source-sequence/length shared control'))
     selected+=matched
-    if not selected:raise ValueError('No private windows meet the declared window size; lower it explicitly or report no eligible regions')
     wanted=defaultdict(list)
     for r in selected:wanted[(r['assembly'],r['path_record'])].append(r)
     sequences={};node_covered=defaultdict(list)
@@ -200,7 +199,7 @@ def prepare(gfa,ledger,sharing,focal,out,window=1000,quota=50,seed='private-evid
             seq=sequences[r['region_id']];r['sequence_sha256']=hashlib.sha256(seq.encode()).hexdigest()
             r['gc_fraction']=(seq.upper().count('G')+seq.upper().count('C'))/len(seq)
             f.write('>'+r['region_id']+'\n'+seq+'\n')
-    table(out/'regions.tsv',selected,list(selected[0]))
+    table(out/'regions.tsv',selected,['region_id','assembly','individual','category','sequence','path_name','path_record','walk_start','walk_end','query_bp','control_for','sequence_sha256','gc_fraction'])
     table(out/'missing_controls.tsv',missing,['region_id','reason'])
     for member in members:
         if member['sample']==focal:
@@ -213,7 +212,7 @@ def prepare(gfa,ledger,sharing,focal,out,window=1000,quota=50,seed='private-evid
     for intervals in node_covered.values():
         end=-1
         for a,b in sorted(intervals):distinct+=max(0,b-max(a,end));end=max(end,b)
-    scope=dict(status='completed',graph_role='biological_clip',graph_gfa_sha256=graph_sha,individuals=len(samples),haplotypes=len(members),
+    scope=dict(status='completed' if selected else 'no_eligible_windows',graph_role='biological_clip',graph_gfa_sha256=graph_sha,individuals=len(samples),haplotypes=len(members),
         focal=focal,window_bp=window,quota_per_assembly_class=quota,seed=seed,
         membership_definition='H=1: haplotype-private; I=1,H>=2: individual-private across multiple haplotypes; 1<I<N: shared accessory; I=N: observed-individual core control',
         graph_distinct_bp=int(lengths.sum()),graph_haplotype_private_bp=hist_h.get(1,0),graph_individual_private_bp=hist_i.get(1,0),

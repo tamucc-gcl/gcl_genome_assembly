@@ -15,23 +15,25 @@ def sha(path):
     return digest.hexdigest()
 
 
-def validate_swave(manifest,graph,vcf,ledger,taxid):
-    m=json.loads(Path(manifest).read_text())
-    if str(m['taxid'])!=str(taxid):raise ValueError('Swave species differs from current graph')
-    for current,key in [(graph,'variant_gfa'),(vcf,'variants_raw')]:
-        expected=m[key+'_sha256']
-        if sha(current)!=expected or sha(m[key])!=expected:
-            raise ValueError('Swave input differs from current matched GREF: '+key)
-    if m.get('variants_raw_index') and sha(m['variants_raw_index'])!=m['variants_raw_index_sha256']:
-        raise ValueError('Swave source tabix index changed')
-    with open(ledger) as handle:members=list(csv.DictReader(handle,delimiter='\t'))
-    identity=lambda rows:{(r['id'],r['sample'],r['graph_name'],r['sha256']) for r in rows}
-    if identity(members)!=identity(m['members']) or len(members)!=len(m['members']):
-        raise ValueError('Swave cohort differs from current graph identity ledger')
-    for member in m['members']:
-        if sha(member['fasta'])!=member['sha256']:raise ValueError('Swave source assembly changed: '+member['id'])
-    if m.get('scope')!='whole_graph':
-        raise ValueError('Swave requires an explicit whole_graph manifest. Regenerate regional inputs before running.')
+def members(ledger, taxid, assemblies):
+    """Match staged files by assembly ID, independently of channel arrival order."""
+    with open(ledger) as handle:
+        rows = list(csv.DictReader(handle, delimiter='\t'))
+    files = {m['id']: m for m in assemblies}
+    if (not rows or len(rows) != len(files) or len(files) != len(assemblies)
+            or set(files) != {r['id'] for r in rows}
+            or len({m['name'] for m in assemblies}) != len(files)):
+        raise ValueError('Duplicate or missing assembly in the graph cohort')
+    for row in rows:
+        actual = files[row['id']]
+        if (row['taxid'] != str(taxid) or row['sample'] != actual['sample']
+                or Path(row['fasta']).name != actual['name']
+                or not re.fullmatch(r'[A-Za-z0-9_.-]+', row['sample'])
+                or row['sample'] in ('.', '..')):
+            raise ValueError('Graph contributor identity mismatch for '+row['id'])
+        row['bases'] = int(row['bases'])
+        row['fasta'] = str(Path('assemblies') / actual['name'])
+    return rows
 
 
 def private_index(focals,out):
@@ -40,7 +42,7 @@ def private_index(focals,out):
     if len(inputs)!=len(focals) or len(focals)!=len(set(focals)):
         raise ValueError('Private report count or focal identities differ')
     lines=['# Private/accessory sequence support','',
-        'Bounded windows from each configured focal individual; all current cohort assemblies and available full-read databases are compared. '
+        'Bounded windows from each contributing individual; all current cohort assemblies and available full-read databases are compared. '
         'Graph-private membership is not validated novelty; missing read evidence and missing controls remain explicit.','']
     # Recover identity from scope, rather than trusting filesystem staging order.
     seen=set()
@@ -48,8 +50,11 @@ def private_index(focals,out):
         scope=json.loads((source/'private_scope.json').read_text());focal=scope['focal']
         if focal not in focals or focal in seen or not re.fullmatch(r'[A-Za-z0-9_.-]+',focal):raise ValueError('Unexpected private focal report')
         seen.add(focal);shutil.copytree(source,out/focal)
-        lines += ['## '+focal,'',f'[Window selection, all evidence and controls]({focal}/private_evidence_report.md)','',
-            f'![Assembly sequence recovery]({focal}/assembly_recovery.png)','']
+        lines += ['## '+focal,'',f'[Window selection, all evidence and controls]({focal}/private_evidence_report.md)','']
+        if scope['sampled_windows']:
+            lines += [f'![Assembly sequence recovery]({focal}/assembly_recovery.png)','']
+        else:
+            lines += ['No eligible private or accessory windows.','']
         if (source/'read_kmers.png').is_file():lines += [f'![Full-read constituent k-mer support]({focal}/read_kmers.png)','']
     (out/'private_evidence_report.md').write_text('\n'.join(lines)+'\n')
     versions=set()
@@ -64,11 +69,8 @@ def private_index(focals,out):
 
 def main():
     p=argparse.ArgumentParser(description=__doc__);sub=p.add_subparsers(dest='command',required=True)
-    s=sub.add_parser('swave')
-    for name in ['manifest','graph','vcf','ledger','taxid']:s.add_argument('--'+name,required=True)
     s=sub.add_parser('private-index');s.add_argument('--focals',required=True);s.add_argument('--out',required=True)
     a=p.parse_args()
-    if a.command=='swave':validate_swave(a.manifest,a.graph,a.vcf,a.ledger,a.taxid)
-    else:private_index(json.loads(a.focals),a.out)
+    private_index(json.loads(a.focals),a.out)
 
 if __name__=='__main__':main()

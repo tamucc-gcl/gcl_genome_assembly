@@ -1,6 +1,6 @@
 # Private and accessory sequence evidence
 
-See [optional input preparation](pangenome-integration.md#prepare-optional-inputs).
+See [running on a new cohort](pangenome-integration.md#running-on-a-new-cohort).
 
 The accepted Panacus membership counts describe graph sharing, not validated biological novelty. This analysis measures whether graph-private/accessory windows are recovered in full cohort assemblies and supported by constituent k-mers in full individual HiFi reads. It applies no novelty, repeat or removal verdicts. No gene presence/absence analysis is implied.
 
@@ -8,7 +8,7 @@ The accepted Panacus membership counts describe graph sharing, not validated bio
 
 Use the audited biological **CLIP** GFA, explicit assembly/individual identity ledger and accepted Panacus bp histograms. Reconcile all haplotype/individual histogram bins before selecting anything. Carriers are distinct assemblies/individuals, regardless of repeated path visits or orientation. Sparse node IDs are supported without max-ID arrays. The implementation supports up to 64 observed haplotypes.
 
-For the explicit focal individual, select at most **50 windows per assembly per candidate class**, using reproducible seeded hash ranks:
+For each contributing individual, select at most **50 windows per assembly per candidate class**, using reproducible seeded hash ranks:
 
 | Class | Graph membership |
 |---|---|
@@ -24,7 +24,7 @@ Coordinates are 0-based half-open traversal offsets within an exact GFA path rec
 ## Native evidence
 
 - Minimap2 **2.31**, separately against every audited full assembly, including the source and sister haplotype. `asm20 -c --eqx --secondary=yes -N 50`; single-part index per target. Exact =/X/I/D operations give paired/matching query-base unions within each target, best single-record matching fraction/identity and available MAPQ. No reported alignment is not proof of absence; low-complexity self windows can also be unreported. Union matching can combine loci. Full native PAFs and logs are retained. [Minimap2 manual](https://lh3.github.io/minimap2/minimap2.html).
-- Meryl **1.4.2**, canonical query k-mers, default k=21. Reuse successful retained `BUILD_MERYL_DB` tasks only when their raw canonical count command, k, index and full current individual HiFi read source can be verified. An unavailable/incompatible database is **not assessed**; no expensive full-read counting is started automatically. Stream `intersect READ_DB QUERY_DB` and print the small intersection, retaining counts from the first/read input. Native packed-base strand ordering is normalized for comparison, without changing counts. [Meryl reference](https://github.com/marbl/meryl/blob/master/documentation/source/reference.rst).
+- Meryl **1.4.2**, canonical query k-mers, default k=21. Use the same k as `BUILD_MERYL_DB` for the current full individual HiFi data. The pipeline verifies FASTQ and index fingerprints. A contributor lacking HiFi data remains unassessed for read support. Stream `intersect READ_DB QUERY_DB` and print the small intersection, retaining counts from the first/read input. Native packed-base strand ordering is normalized for comparison, without changing counts. [Meryl reference](https://github.com/marbl/meryl/blob/master/documentation/source/reference.rst).
 - Per window/read individual: valid ACGT positions, distinct canonical mers, fraction detected and zero-inclusive read multiplicity summaries. N-containing positions do not enter the denominator. Constituent k-mers are unphased and do not establish locus identity or adjacency; repeats can produce cross-individual support. Core controls expose non-detection sensitivity. No ad hoc single-copy normalization or control-percentile verdicts.
 
 Evidence generation is separate from the R/ggplot2 presentation. Plot dependencies are pinned (R4.3.3, ggplot2 3.5.2, readr2.1.5); tasks do not install packages dynamically. Tables retain every window/target comparison, including unreported alignments. Plot faceting separates self, sister haplotype and other-individual evidence.

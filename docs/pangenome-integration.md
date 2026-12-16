@@ -10,49 +10,40 @@ individually. The table below describes the scope of each analysis.
 
 | Setting | Default | Scope and requirements |
 |---|---|---|
-| `pangenome_private_evidence` | false | Bounded windows and controls for configured focal individuals; full current cohort assemblies and available verified full-read meryl databases; requires growth/membership tables |
+| `pangenome_private_evidence` | false | Sampled windows and matched controls for each graph contributor, all cohort assemblies and current full HiFi databases. Requires Panacus growth. |
 | `pangenome_swave` | false | All eligible top-level sites in the raw GREF VCF; matched raw GREF GFA/VCF, pinned source/model and audited assembly identities; no genome-wide frequency or breakpoint claim |
 | `pangenome_pangrowth` | false | Whole biological CLIP path sequences and current accepted Panacus/Gretl scope; canonical k-mer union/core comparison |
 | `pangenome_pangrowth_ks` | `21` | Comma-separated distinct values in 1..31; 31 is an explicitly slower sensitivity analysis |
-| `pangenome_optional_inputs` | empty | JSON with `private` and `swave` scope records; example below |
 
-```json
-{
-  "private": [{"manifest": "/project/evidence/private/private_inputs.json"}],
-  "swave": [{"manifest": "/project/evidence/swave/inputs.json", "source": "/project/tools/Swave-pinned"}]
-}
-```
+## Running on a new cohort
 
-## Prepare optional inputs
-
-Use the accepted result directory for the same species and graph. The following
-examples run from the project root. Set `SOURCE` to that directory, `TAXID`
-to the graph taxid and `FOCAL` to an individual in its identity ledger.
-Use a separate destination for each graph and focal individual. Swave verifies
-its pinned source archive and model. Use Python with tar extraction filters.
+Add the following options to the normal assembly invocation to enable all three
+analyses. Defaults already enable Panacus growth and Gretl for graph builds.
 
 ```bash
-helpers="$PWD/gcl_genome_assembly/py_scripts"
-inputs="$PWD/comparisons/optional-inputs/$TAXID"
-python3 "$helpers/prepare_private_evidence_inputs.py" \
-    --project "$PWD" --source "$SOURCE" --taxid "$TAXID" \
-    --focal "$FOCAL" --out "$inputs/private/$FOCAL"
-python3 "$helpers/prepare_swave_inputs.py" --whole \
-    --source "$SOURCE" --taxid "$TAXID" --out "$inputs/swave"
+--run_pangenome true \
+--pangenome_validate_only false \
+--pangenome_pangrowth true \
+--pangenome_swave true \
+--pangenome_private_evidence true
 ```
 
-For the example JSON above, set the private manifest to
-`$inputs/private/$FOCAL/private_inputs.json`. For Swave, use the absolute
-`swave_inputs` and `swave_source` values in `$inputs/swave/params.json` as
-`manifest` and `source`. Save the combined JSON and supply its absolute path
-to `--pangenome_optional_inputs`. Enable each requested branch separately.
-Omit unused entries. Pangrowth needs no external manifest.
+Each eligible species uses its own graph, audited assembly identities and FASTAs
+from the current invocation. No previous results directory, trace, or externally
+prepared graph manifest is needed. Validation-only runs stop before analysis.
+Use ordinary Nextflow `-resume` to recover matching completed tasks.
 
-Multiple private focal individuals can share a species. Duplicate species/focal
-pairs are rejected. Swave accepts one whole-graph manifest per configured
-species. The workflow verifies current graph and cohort identities. Missing
-full-read databases are recorded as unassessed. Use `--require-read-evidence`
-on the private preparation command to require complete read evidence.
+- Private evidence uses the CLIP graph and Panacus histograms. The pipeline
+  shares the assembly QC meryl databases. With QC disabled it builds the
+  necessary HiFi databases for graph contributors. Missing HiFi data remain
+  unassessed. An individual with no eligible windows receives a scope report.
+- Swave uses the matched GREF GFA and raw VCF. The raw index is optional for
+  sequential reading. When at least one chromosome qualifies, one task downloads
+  the pinned Swave archive from GitHub and verifies both archive and model
+  checksums. Compute nodes must be able to reach the source for an uncached
+  download. Chromosome tasks share that source.
+- Pangrowth uses the CLIP graph, Gretl scope and Panacus tables. It can fetch
+  its pinned source or use `pangenome_pangrowth_archive` for a local copy.
 
 ## Reports and dependencies
 

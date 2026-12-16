@@ -126,7 +126,8 @@ workflow PANGENOME_PANGROWTH {
     archive=params.pangenome_pangrowth_archive.toString()
     remote=archive.startsWith('https://') || archive.startsWith('http://')
     if (remote && archive.contains("'")) error 'Invalid Pangrowth source URL'
-    PANGROWTH_BUILD(remote ? archive : '', remote ? [] : file(archive,checkIfExists:true))
+    PANGROWTH_BUILD(graphs.map { row -> remote ? archive : '' }.first(),
+        remote ? [] : file(archive,checkIfExists:true))
     PANGROWTH_PREPARE(graphs,helper)
     PANGROWTH_COUNT(PANGROWTH_PREPARE.out.dataset.flatMap { taxid,dataset -> ['haplotype','individual'].collectMany { unit -> ks.collect { k -> tuple(taxid,unit,k,dataset) } } },PANGROWTH_BUILD.out.tool,helper)
     metadata=PANGROWTH_PREPARE.out.scope.join(PANGROWTH_PREPARE.out.ledger).map { taxid,a,b -> tuple(taxid,[a,b].flatten()) }

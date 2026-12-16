@@ -17,6 +17,7 @@ workflow PANGENOME_CONSTRUCTION {
     ch_versions = Channel.empty()
     ch_support_qc = Channel.empty()
     ch_source_evidence = Channel.empty()
+    ch_swave = Channel.empty()
     PANGENOME_PREFLIGHT(ch_cohorts.map { row -> true }.unique())
     PANGENOME_INPUT_AUDIT(ch_cohorts,
         file("${projectDir}/py_scripts/pangenome_input_audit.py", checkIfExists: true))
@@ -62,6 +63,19 @@ workflow PANGENOME_CONSTRUCTION {
         .join(PANGENOME_GRAPH_CONTRACT.out.ready)
         .join(PANGENOME_SEQUENCE_AUDIT.out.ready)
         .map { taxid, gfa, identities, check, sequence_check -> tuple(taxid, gfa, identities) }
+    if (params.pangenome_swave) {
+        ch_swave = CACTUS_PANGENOME.out.all.join(PANGENOME_INPUT_AUDIT.out.identities)
+            .join(PANGENOME_GRAPH_CONTRACT.out.ready).join(PANGENOME_SEQUENCE_AUDIT.out.ready)
+            .map { taxid, products, ledger, check, sequenceCheck ->
+                def files = products instanceof Collection ? products : [products]
+                def graph = files.find { it.name == taxid + '.gref.gfa.gz' }
+                def raw = files.find { it.name == taxid + '.gref.raw.vcf.gz' }
+                if (!graph || !raw) error "Missing matched GREF graph or raw VCF for ${taxid}"
+                // The allele adapter streams the raw VCF. Its tabix index is optional.
+                def indexes = files.findAll { it.name == raw.name + '.tbi' }
+                tuple(taxid, graph, raw, indexes, ledger)
+            }
+    }
     ch_manifest = PANGENOME_GRAPH_CONTRACT.out.manifest
     ch_variant_input = CACTUS_PANGENOME.out.all.map { taxid, products ->
         def files = products instanceof Collection ? products.toList() : [products]
@@ -102,13 +116,7 @@ workflow PANGENOME_CONSTRUCTION {
     report = ch_report
     manifest = ch_manifest
     identities = PANGENOME_INPUT_AUDIT.out.identities
-    swave_input = CACTUS_PANGENOME.out.all.join(PANGENOME_INPUT_AUDIT.out.identities)
-        .join(PANGENOME_GRAPH_CONTRACT.out.ready).join(PANGENOME_SEQUENCE_AUDIT.out.ready)
-        .map { taxid,products,identities,check,sequence_check ->
-            def files=products instanceof Collection ? products : [products]
-            def required=['.gref.gfa.gz','.gref.raw.vcf.gz','.gref.raw.vcf.gz.tbi']
-            tuple(taxid,required.collect { suffix -> files.find { it.name==taxid+suffix } },identities)
-        }
+    swave_input = ch_swave
     versions = ch_versions
     support_qc = ch_support_qc
     source_evidence = ch_source_evidence

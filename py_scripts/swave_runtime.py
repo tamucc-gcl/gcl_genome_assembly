@@ -79,8 +79,16 @@ def run(source,prepared,out,threads=1):
         for line in (prepared/'assemblies.tsv').read_text().splitlines():
             fields=line.split('\t');paths=[]
             for p in fields[1:]:
-                path=(prepared/p).resolve() if not Path(p).is_absolute() else Path(p)
-                if path==(prepared/'reference.fasta').resolve():path=(runtime/'reference.fasta').resolve()
+                # FASTAs are staged again for this chromosome task. Never use
+                # paths into the previous task's scratch or published results.
+                if p == 'reference.fasta':
+                    path = (runtime/p).resolve(strict=True)
+                elif Path(p).parent == Path('assemblies') and Path(p).name not in ('.','..'):
+                    path = Path(p).absolute()
+                    if not path.is_file():
+                        raise ValueError('Missing staged assembly '+p)
+                else:
+                    raise ValueError('Invalid assembly path in Swave input table: '+p)
                 paths.append(str(path))
             if any(re.search(r'\s',p) for p in paths):raise ValueError('Swave upstream input TSV does not support whitespace in FASTA paths; use a native Linux task directory without spaces')
             f.write(fields[0]+'\t'+'\t'.join(paths)+'\n')

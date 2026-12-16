@@ -1,3 +1,26 @@
+process PANGENOME_PRIVATE_PLAN {
+    tag "$taxid"
+    cpus 1
+    memory '2 GB'
+    time '12h'
+    scratch false
+    conda 'conda-forge::python=3.11'
+    input:
+    tuple val(taxid), val(spec), path(ledger), path(reads,stageAs:'reads/*'), path(databases,stageAs:'db/*')
+    path planner
+    path library
+    output:
+    tuple val(taxid), path('private.json')
+    script:
+    def data = groovy.json.JsonOutput.toJson(spec)
+    """
+    cat > cohort.json <<'JSON'
+    ${data}
+    JSON
+    python3 '${planner}' --ledger '${ledger}' --spec cohort.json
+    """
+}
+
 process PANGENOME_PRIVATE_WINDOWS {
     cpus 1
     memory '32 GB'
@@ -13,20 +36,10 @@ process PANGENOME_PRIVATE_WINDOWS {
     python3 - <<'PY'
     import json,hashlib
     m=json.load(open('${manifest}'))
-    for path,key in [('${gfa}','gfa_file_sha256'),('${ledger}','ledger_sha256')]:
-        h=hashlib.sha256()
-        with open(path,'rb') as f:
-            for b in iter(lambda:f.read(8*1024*1024),b''):h.update(b)
-        assert h.hexdigest()==m[key], 'Audited input changed: '+path
-    import csv
-    rows=list(csv.DictReader(open('${ledger}'),delimiter='\t'))
-    expected={(r['id'],r['sample'],r['sha256']) for r in rows}
-    observed={(r['id'],r['sample'],r['sha256']) for r in m['targets']}
-    assert expected==observed and len(rows)==len(m['targets']), 'Private targets differ from current graph cohort'
-    assert str(m['taxid'])=='${meta.taxid}' and m['focal']=='${meta.focal}', 'Private scope identity mismatch'
-    assert {r['individual'] for r in m['reads']}=={r['sample'] for r in rows}, 'Read availability differs from current cohort'
+    if hashlib.sha256(open('${ledger}', 'rb').read()).hexdigest()!=m['ledger_sha256']:
+        raise ValueError('Graph identity ledger changed')
     from pangenome_private_candidates import prepare
-    prepare('${gfa}','${ledger}','sharing',m['focal'],'windows',m['window'],m['quota'],m['seed'])
+    prepare('${gfa}','${ledger}','sharing','${meta.focal}','windows',m['window'],m['quota'],m['seed'])
     PY
     """
 }
@@ -126,7 +139,7 @@ process PANGENOME_PRIVATE_REPORT {
     script:
     """
     python3 '${presenter}' --manifest '${manifest}' --windows windows --out report
-    Rscript '${plotter}' report
+    if [[ -s windows/queries.fasta ]]; then Rscript '${plotter}' report; fi
     mkdir -p report/native report/windows
     cp -rL windows/. report/windows/
     for directory in assembly* read*; do
@@ -155,45 +168,80 @@ process PANGENOME_PRIVATE_INDEX {
     def names=groovy.json.JsonOutput.toJson(focals)
     """
     python3 '${helper}' private-index --focals '${names}' --out private
-    Rscript '${cohort_plotter}' private
+    if compgen -G 'private/*/assembly_evidence.tsv' > /dev/null; then Rscript '${cohort_plotter}' private; fi
     """
 }
 
 workflow PANGENOME_PRIVATE_EVIDENCE {
     take:
-    graphs // taxid, current biological GFA, current identity ledger
-    sharing // taxid, current accepted Panacus tables
-    settings // configured manifest records
+    graphs  // taxid, CLIP GFA, audited ledger, assembly identities, FASTAs
+    sharing
+    hifi
+    meryl
     main:
-    repo="${moduleDir}/.."
-    helpers=['pangenome_private_candidates.py','pangenome_private_evidence.py','pangenome_sharing.py','pangenome_read_alignments.py'].collect { file("${repo}/py_scripts/${it}",checkIfExists:true) }
-    configured=Channel.fromList(settings).map { r ->
-        def p=file(r.manifest,checkIfExists:true)
-        def m=new groovy.json.JsonSlurper().parse(p)
-        def meta=[taxid:m.taxid.toString(),focal:m.focal.toString(),k:m.k]
-        tuple(meta.taxid,meta,p,m)
-    }.combine(graphs.toList().map { [rows:it] }).map { taxid,meta,p,m,current ->
-        if(!current.rows.any { it[0].toString()==taxid }) error "Private evidence species ${taxid} has no active current graph"
-        tuple(taxid,meta,p,m)
+    repo = "${moduleDir}/.."
+    helpers = ['pangenome_private_candidates.py','pangenome_private_evidence.py','pangenome_sharing.py','pangenome_read_alignments.py'].collect { file("${repo}/py_scripts/${it}",checkIfExists:true) }
+    // Only individual HiFi inputs can support this measurement. Never use paired shotgun databases.
+    readSets = hifi.map { meta, fq -> tuple(meta.sample.toString(), fq) }
+        .join(meryl.filter { meta, db -> meta.assembler == 'hifiasm' }
+            .map { meta, db -> tuple(meta.sample.toString(), db) }, remainder:true)
+        .toList().map { rows -> [all:rows] }
+    inputs = graphs.combine(readSets).map { taxid,gfa,ledger,records,fastas,bundle ->
+        def sources = bundle.all.findAll { it[0] in records*.sample }.sort { it[0] }
+        def spec = sources.collect { sample,fq,db ->
+            if (!fq || !db) error "Missing current HiFi or meryl output for ${sample}"
+            [sample:sample,fastq:fq.name,database:db.name]
+        }
+        tuple(taxid, [taxid:taxid,assemblies:records,reads:spec,k:params.kmer_size ?: 21],
+            ledger, sources.collect { it[1] }, sources.collect { it[2] })
     }
-    plans=graphs.combine(configured,by:0).combine(sharing,by:0).map { taxid,gfa,ledger,meta,p,m,tables ->
-        def files=tables instanceof Collection ? tables : [tables]
-        tuple(taxid+'__'+meta.focal,meta,p,gfa,ledger,files.findAll { it.name in ['haplotype.hist.tsv','individual.hist.tsv'] })
+    library = file("${repo}/py_scripts/pangenome_optional.py",checkIfExists:true)
+    PANGENOME_PRIVATE_PLAN(inputs,file("${repo}/py_scripts/prepare_private_evidence_inputs.py"),library)
+
+    cohorts = PANGENOME_PRIVATE_PLAN.out.join(inputs).join(graphs).join(sharing)
+        .map { taxid,plan,spec,audit,fqs,dbs,gfa,ledger,records,fastas,tables ->
+            def m = new groovy.json.JsonSlurper().parseText(plan.text)
+            def files = [tables].flatten().findAll { it.name in ['haplotype.hist.tsv','individual.hist.tsv'] }.sort { it.name }
+            if (files.size()!=2) error "Missing Panacus histograms for ${taxid}"
+            tuple(taxid,plan,m,gfa,ledger,files,fastas,dbs)
+        }
+    configured = cohorts.flatMap { taxid,plan,m,gfa,ledger,files,fastas,dbs ->
+        m.reads.collect { row ->
+            def meta = [taxid:taxid,focal:row.individual,k:m.k]
+            tuple(taxid+'__'+row.individual,meta,plan,m,gfa,ledger,files,fastas,dbs)
+        }
     }
-    PANGENOME_PRIVATE_WINDOWS(plans,helpers)
-    targets=configured.flatMap { taxid,meta,p,m -> m.targets.collect { t -> tuple(taxid+'__'+meta.focal,t,file(t.fasta,checkIfExists:true)) } }
-    PANGENOME_PRIVATE_ASSEMBLY(targets.combine(PANGENOME_PRIVATE_WINDOWS.out.windows,by:0),helpers)
-    reads=configured.flatMap { taxid,meta,p,m -> m.reads.findAll { it.status=='available' }.collect { r -> tuple(taxid+'__'+meta.focal,r,file(r.database,checkIfExists:true)) } }
-    active=configured.filter { taxid,meta,p,m -> m.reads.any { it.status=='available' } }.map { taxid,meta,p,m -> tuple(taxid+'__'+meta.focal,m.k) }
-    PANGENOME_PRIVATE_QUERY_MERS(active.combine(PANGENOME_PRIVATE_WINDOWS.out.windows,by:0))
-    read_jobs=reads.combine(PANGENOME_PRIVATE_QUERY_MERS.out,by:0).combine(PANGENOME_PRIVATE_WINDOWS.out.windows,by:0)
-        .map { key,r,db,query,windows -> tuple(key,r,db,query,windows,r.k) }
+    PANGENOME_PRIVATE_WINDOWS(configured.map { key,meta,p,m,gfa,ledger,files,fastas,dbs ->
+        tuple(key,meta,p,gfa,ledger,files)
+    },helpers)
+    windows = PANGENOME_PRIVATE_WINDOWS.out.windows
+    active = configured.join(windows).filter { row -> row[-1].resolve('queries.fasta').size() > 0 }
+    targets = active.flatMap { key,meta,p,m,gfa,ledger,files,fastas,dbs,win ->
+        m.targets.collect { t ->
+            def fasta = fastas.find { it.name == t.fasta.tokenize('/').last() }
+            if (!fasta) error "Missing audited target ${t.id}"
+            tuple(key,t,fasta,win)
+        }
+    }
+    PANGENOME_PRIVATE_ASSEMBLY(targets,helpers)
+    withReads = active.filter { row -> row[3].reads.any { it.status=='available' } }
+    PANGENOME_PRIVATE_QUERY_MERS(withReads.map { row -> tuple(row[0],row[1].k,row[-1]) })
+    read_jobs = withReads.join(PANGENOME_PRIVATE_QUERY_MERS.out)
+        .flatMap { key,meta,p,m,gfa,ledger,files,fastas,dbs,win,query ->
+            m.reads.findAll { it.status=='available' }.collect { r ->
+                def db = dbs.find { it.name == r.database }
+                if (!db) error "Missing meryl database for ${r.individual}"
+                tuple(key,r,db,query,win,r.k)
+            }
+        }
     PANGENOME_PRIVATE_READ_MERS(read_jobs,helpers)
-    report_inputs=configured.map { taxid,meta,p,m -> tuple(taxid+'__'+meta.focal,meta,p) }
-        .combine(PANGENOME_PRIVATE_WINDOWS.out.windows,by:0)
+    report_inputs = configured.map { row -> tuple(row[0],row[1],row[2]) }.join(windows)
         .combine(PANGENOME_PRIVATE_ASSEMBLY.out.evidence.toList().map { [rows:it] })
         .combine(PANGENOME_PRIVATE_READ_MERS.out.evidence.toList().map { [rows:it] })
-        .map { key,meta,p,windows,a,r -> tuple(key,meta,p,windows,a.rows.findAll { it[0]==key }.collect { it[1] },r.rows.findAll { it[0]==key }.collect { it[1] }) }
+        .map { key,meta,p,win,a,r ->
+            def ordered = { rows -> rows.findAll { it[0]==key }.collect { it[1] }.sort { it.toString() } }
+            tuple(key,meta,p,win,ordered(a.rows),ordered(r.rows))
+        }
     PANGENOME_PRIVATE_REPORT(report_inputs,file("${repo}/py_scripts/pangenome_private_report.py"),file("${repo}/r_scripts/pangenome_private_evidence.R"))
     PANGENOME_PRIVATE_INDEX(PANGENOME_PRIVATE_REPORT.out.map { key,meta,p -> tuple(meta.taxid,meta.focal,p) }.groupTuple().map { taxid,focals,reports ->
         def indices=(0..<focals.size()).toList().sort { a,b -> focals[a]<=>focals[b] }
