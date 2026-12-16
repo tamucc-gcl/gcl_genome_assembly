@@ -1,7 +1,7 @@
 include { REPORT_PAINTING } from '../modules/report_painting.nf'
 include { MAIN_REPORT } from '../modules/main_report.nf'
 include { ANNOTATION_AUDIT } from '../modules/annotation_audit.nf'
-include { graphReportPath; graphReviewRows } from '../functions/report_artifacts.nf'
+include { graphReportPath } from '../functions/report_artifacts.nf'
 
 workflow REPORT_PAINTINGS {
     take:

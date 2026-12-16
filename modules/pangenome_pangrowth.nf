@@ -2,7 +2,7 @@ process PANGROWTH_BUILD {
     cpus 4
     memory '4 GB'
     time '1h'
-    conda "${moduleDir}/../environments/pangrowth-pilot.yaml"
+    conda "${moduleDir}/../environments/pangrowth.yaml"
     input:
     val(source_url)
     path(local_archive, stageAs:'local-source.tar.gz')
@@ -64,7 +64,7 @@ process PANGROWTH_COUNT {
     cpus 8
     memory { task.attempt==1 ? '96 GB' : '192 GB' }
     time '8h'
-    conda "${moduleDir}/../environments/pangrowth-pilot.yaml"
+    conda "${moduleDir}/../environments/pangrowth.yaml"
     input:
     tuple val(taxid),val(unit),val(k),path(dataset)
     path(tool)
@@ -82,7 +82,7 @@ process PANGROWTH_REPORT {
     memory '4 GB'
     time '1h'
     conda 'conda-forge::python=3.11 conda-forge::r-base=4.3.3 conda-forge::r-ggplot2=3.5.2 conda-forge::r-readr=2.1.5'
-    publishDir "${params.outdir}/pangenome/${taxid}/pangrowth",mode:params.publish_dir_mode,pattern:'pilot/*',saveAs:{it.replaceFirst('^pilot/','')}
+    publishDir "${params.outdir}/pangenome/${taxid}/pangrowth",mode:params.publish_dir_mode,pattern:'accumulation/*',saveAs:{it.replaceFirst('^accumulation/','')}
     input:
     tuple val(taxid),path(metadata,stageAs:'inputs/*'),path(native_files,stageAs:'native/*'),path(baseline,stageAs:'panacus/*')
     path(tool)
@@ -90,23 +90,23 @@ process PANGROWTH_REPORT {
     path(helper)
     path(plotter)
     output:
-    tuple val(taxid),path('pilot/report/pilot_report.md'),emit:report
-    tuple val(taxid),path('pilot/*'),emit:files
-    path 'pilot/report/pangrowth_versions.tsv',emit:versions
+    tuple val(taxid),path('accumulation/report/pilot_report.md'),emit:report
+    tuple val(taxid),path('accumulation/*'),emit:files
+    path 'accumulation/report/pangrowth_versions.tsv',emit:versions
     script:
     """
     set -euo pipefail
-    mkdir -p pilot/inputs pilot/native pilot/panacus pilot/build
-    cp -L inputs/* pilot/inputs/
-    cp -L native/* pilot/native/
-    cp -L panacus/* pilot/panacus/
-    cp '${tool}/build.json' '${tool}/build.log' pilot/build/
-    python3 '${helper}' report --directory inputs --raw native --panacus panacus --ks '${k_values}' --out pilot/report
-    Rscript '${plotter}' pilot/report
+    mkdir -p accumulation/inputs accumulation/native accumulation/panacus accumulation/build
+    cp -L inputs/* accumulation/inputs/
+    cp -L native/* accumulation/native/
+    cp -L panacus/* accumulation/panacus/
+    cp '${tool}/build.json' '${tool}/build.log' accumulation/build/
+    python3 '${helper}' report --directory inputs --raw native --panacus panacus --ks '${k_values}' --out accumulation/report
+    Rscript '${plotter}' accumulation/report
     python3 - <<'PY'
     import csv,json
-    m=json.load(open('pilot/build/build.json'))
-    with open('pilot/report/pangrowth_versions.tsv','w',newline='') as f:
+    m=json.load(open('accumulation/build/build.json'))
+    with open('accumulation/report/pangrowth_versions.tsv','w',newline='') as f:
         w=csv.writer(f,delimiter='\\t',lineterminator='\\n');w.writerow(['process','tool','version'])
         w.writerow(['PANGENOME_PANGROWTH','pangrowth',m['commit']])
     PY
@@ -121,7 +121,7 @@ workflow PANGENOME_PANGROWTH {
     ks=params.pangenome_pangrowth_ks.toString().split(',').collect { it as int }
     if(!ks || ks.size()!=ks.unique(false).size() || ks.any { it<1 || it>31 }) error 'Use distinct Pangrowth k values in 1..31'
     repo="${moduleDir}/.."
-    helper=file("${repo}/py_scripts/pangrowth_pilot.py",checkIfExists:true)
+    helper=file("${repo}/py_scripts/pangrowth.py",checkIfExists:true)
     // Hash a remote source by URL and verify its pinned content inside the build.
     archive=params.pangenome_pangrowth_archive.toString()
     remote=archive.startsWith('https://') || archive.startsWith('http://')

@@ -114,7 +114,6 @@ without editing installed Dipcall files or changing its confidence thresholds.
 The exact make override is retained in `genotypes/dipcall_settings.json` and the
 command log; assembly-route metadata also records the preset. Changing it
 invalidates the assembly caller and its downstream inputs/fits, not HiFi mapping.
-See the [bounded preset comparisons](psmc-mask-investigation.md) for validation.
 
 `--psmc_assembly_min_alignment_bp` defaults to **10000**. It sets both the
 paftools mask/variant alignment threshold and the Dipcall SAM-filter alignment
@@ -275,52 +274,11 @@ Published outputs are under `post_assembly/psmc/`:
 
 Large BAMs remain in Nextflow work. The main report links the cohort and individual
 reports and shows input mode, outcome, callability and scaling. Disabled analyses
-do not add a main-report section. The integration review archive collects compact
-PSMC fits/QC/provenance/figures, excluding large consensus/VCF/BAM inputs.
+do not add a main-report section.
 
 Bootstrap spread reflects block resampling conditional on the supplied diploid
-input. It does not include uncertainty in mutation rate, generation time,
-heterozygote detection or the PSMC model. No confidence ribbon is invented from
-ten pilot curves.
-
-## First Crest pilot (historical)
-
-`core-psmc-01` completed with a shared species reference. That reference policy
-departed from the intended own-individual workflow and has been corrected.
-Retain that pilot as comparison evidence; use a new output directory below.
-
-After the paired-route pilot, compare a manifest-selected individual's complete
-HiFi route against its assembly route in a distinct output directory. Do not
-concurrently resume two runs using the same shared launch/session directory.
-
-## Pilot callability audit and combined figures
-
-The first pilot completed operationally but retained only one scaffold in three
-individuals and none in another. The initial 9–21% callability needs attribution;
-it is not accepted as an intrinsic limitation of these assemblies. See the
-[assessment and implemented diagnostics](../planning_docs/core-psmc-01-assessment.md).
-After syncing, resume the production pipeline with own-individual references,
-mask-loss counters and cohort figures, retaining current quality thresholds:
-
-```bash
-cd /work/birdlab/GCL/spratelloides_delicatulus_genome
-sbatch gcl_genome_assembly/scripts/comparisons/run_core_integration.sbatch \
-  data/assembly_samplesheet.csv data/hic_readsets.csv \
-  comparisons/core-psmc-01/results \
-  data/chimera_reviews/Sde-CTlk_104.v8.reviewed.tsv \
-  comparisons/core-psmc-02 \
-  --run_report true --report_chromosome_painting true \
-  --run_psmc true --psmc_bootstraps 10 \
-  --chimera_hifi_bam_manifest "$PWD/comparisons/chimera-observable-contact-v7/results/assembly/chimeras/mapping_manifest.json"
-```
-
-Assembly/scaffolding, accepted manual cuts and core graph work should stay cached.
-PSMC reference verification runs per individual. Dipcall calls must rerun for
-changed reference inputs, followed by masking, fits and plots; ordinary Nextflow
-cache rules still apply to unchanged inputs. Scaling parameters remain null.
-Return `comparisons/core-psmc-02.review.tar.gz`. Compare pre/post mask losses and
-retention before interpreting histories. Own references remove an unnecessary
-between-individual comparison but do not guarantee adequate callability.
+input. It excludes uncertainty in mutation rate, generation time, heterozygote
+detection and the PSMC model.
 
 ## Methods sources
 

@@ -59,7 +59,7 @@ workflow PANGENOME_ANALYSIS {
         PANGENOME_NODE_COVERAGE(ch_regional_input.map { taxid, gfa, groups, hist -> tuple(taxid, gfa, groups) })
         PANGENOME_REGIONAL(ch_regional_input.join(PANGENOME_NODE_COVERAGE.out.coverage),
             file("${projectDir}/py_scripts/pangenome_regional.py", checkIfExists: true),
-            file("${projectDir}/tests/test_pangenome_regional.py", checkIfExists: true))
+            file("${projectDir}/py_scripts/pangenome_regional_check.py", checkIfExists: true))
         ch_versions = ch_versions.mix(PANGENOME_NODE_COVERAGE.out.versions)
         ch_scope_tables = PANGENOME_SHARING.out.files.join(PANGENOME_REGIONAL.out.coverage)
             .map { taxid,tables,coverage -> tuple(taxid,(tables instanceof Collection ? tables : [tables])+[coverage]) }

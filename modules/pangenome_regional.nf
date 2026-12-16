@@ -26,7 +26,7 @@ process PANGENOME_REGIONAL {
     input:
     tuple val(taxid), path(gfa), path(groups), path(histogram), path(coverage)
     path(adapter)
-    path(regional_tests)
+    path(regional_check)
     output:
     tuple val(taxid), path('regional/regional_coverage.tsv'), emit: coverage
     tuple val(taxid), path('regional/regional_audit.json'), emit: audit
@@ -35,7 +35,7 @@ process PANGENOME_REGIONAL {
     script:
     """
     set -euo pipefail
-    python3 ${regional_tests}
+    python3 ${regional_check}
     python3 ${adapter} --gfa ${gfa} --totals ${coverage} --groups ${groups} --histogram ${histogram} --out regional \\
         --core ${params.pangenome_tier_core} --softcore ${params.pangenome_tier_softcore} --shell ${params.pangenome_tier_shell}
     """

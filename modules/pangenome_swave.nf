@@ -15,7 +15,7 @@ process PANGENOME_SWAVE_REGION_INPUTS {
     script:
     """
     python3 '${validator}' swave --manifest '${manifest}' --graph '${graph}' --vcf '${raw_vcf}' --ledger '${ledger}' --taxid '${taxid}'
-    python3 '${helper}' --manifest '${manifest}' --out prepared --whole
+    python3 '${helper}' --manifest '${manifest}' --out prepared
     """
 }
 
@@ -27,7 +27,7 @@ process PANGENOME_SWAVE_NATIVE {
     maxForks 8
     scratch false
     errorStrategy 'terminate'
-    conda "${moduleDir}/../environments/swave_pilot.yml"
+    conda "${moduleDir}/../environments/swave.yml"
     input:
     tuple val(taxid),val(part),path(prepared),path(source)
     path helper
@@ -63,7 +63,7 @@ process PANGENOME_SWAVE_REPORT {
     path 'report/swave_versions.tsv',emit:versions
     script:
     """
-    python3 '${presenter}' --prepared '${prepared}' --native calls --out report --kind whole
+    python3 '${presenter}' --prepared '${prepared}' --native calls --out report
     python3 '${summary}' --source report --prepared '${prepared}' --out report
     Rscript '${plotter}' report
     python3 - <<'PY'
@@ -85,7 +85,7 @@ workflow PANGENOME_SWAVE {
     settings
     main:
     repo="${moduleDir}/.."
-    helper=file("${repo}/py_scripts/swave_pilot.py",checkIfExists:true)
+    helper=file("${repo}/py_scripts/swave_runtime.py",checkIfExists:true)
     manifests=Channel.fromList(settings).map { r ->
         def p=file(r.manifest,checkIfExists:true)
         def m=new groovy.json.JsonSlurper().parse(p)
@@ -102,7 +102,7 @@ workflow PANGENOME_SWAVE {
     },helper,file("${repo}/py_scripts/swave_chromosome.py"))
     PANGENOME_SWAVE_REPORT(PANGENOME_SWAVE_REGION_INPUTS.out.combine(PANGENOME_SWAVE_NATIVE.out.toList().map { [all:it] })
         .map { taxid,prepared,bundle -> tuple(taxid,prepared,bundle.all.findAll { it[0]==taxid }.collect { it[1] }.sort { it.name }) },
-        file("${repo}/py_scripts/swave_pilot_report.py"),helper,file("${repo}/r_scripts/swave_summary.R"),file("${repo}/py_scripts/swave_summary.py"))
+        file("${repo}/py_scripts/swave_report.py"),helper,file("${repo}/r_scripts/swave_summary.R"),file("${repo}/py_scripts/swave_summary.py"))
     emit:
     report=PANGENOME_SWAVE_REPORT.out.report
     versions=PANGENOME_SWAVE_REPORT.out.versions

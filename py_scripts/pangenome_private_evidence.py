@@ -1,4 +1,4 @@
-"""Native assembly alignment and canonical read-kmer evidence for pilot windows.
+"""Native assembly alignment and canonical read-kmer evidence for selected windows.
 
 Outputs are measurements with availability, never private/novel/repeat verdicts.
 """

@@ -9,9 +9,7 @@
     assembles each via GETORGANELLE (coverage-capped attempt -> optional graph prune ->
     select circle-else-linear -> status).
 
-    Reused VERBATIM by (a) the standalone test harness (test/test_shortread_organelle.nf)
-    and (b) the main pipeline's ORGANELLE_ASSEMBLY `other` branch — so behaviour is
-    identical in test and production.
+    The ORGANELLE_ASSEMBLY workflow uses this branch for short-read inputs.
 
     take:
       ch_reads      tuple(meta, sr1, sr2)                          short-read samples

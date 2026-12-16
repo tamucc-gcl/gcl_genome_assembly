@@ -86,13 +86,13 @@ if (!params.sample_sheet) {
     exit 1, "Sample sheet not specified! Please provide --sample_sheet"
 }
 if (params.run_blobtools_evidence) {
-    error 'BlobTools/decontamination evidence is unsupported pending its rebuild; set --run_blobtools_evidence false'
+    error 'The legacy --run_blobtools_evidence switch is retired. For optional full post-FCS searches use --run_contamination_evidence true with the documented database settings.'
 }
 // Retired prototypes are not working optional analyses. Keep future scope explicit.
 ['pangenome_2d_viz','pangenome_private_analysis','pangenome_classify',
  'pangenome_progressive','pangenome_untangle','pangenome_inv_rescue'].each { option ->
     if (params.containsKey(option) && params[option] == true)
-        error "--${option} is not supported by the frozen core; see docs/core-interface.md and the extension roadmap."
+        error "--${option} is not supported by this pipeline. See docs/core-interface.md."
 }
 
 /*
@@ -146,11 +146,6 @@ include { SHORTREAD_QC as SHORTREAD_QC_TRIMMED } from './workflows/shortread_qc.
 
 // Assembly QC
 include { QC_PHASE } from './workflows/qc_phase.nf'
-
-// HI-C MODULAR WORKFLOWS
-include { HIC_QC_FROM_BAM as HIC_QC_FROM_BAM_RAW } from './workflows/hic_qc_from_bam.nf'
-include { HIC_QC_FROM_BAM as HIC_QC_FROM_BAM_FILTERED } from './workflows/hic_qc_from_bam.nf'
-include { HIC_SCAFFOLD_QC } from './workflows/hic_scaffold_qc.nf'
 
 // DECONTAMINATION MODULAR WORKFLOWS
 include { SETUP_DECONTAM_DBS } from './workflows/setup_decontam_dbs.nf'
@@ -261,7 +256,6 @@ workflow {
         Channel.value( (params.diamond_force ?: false) as boolean )
     )
     ch_taxdump     = DOWNLOAD_TAXDUMP.out.taxdump_dir
-    ch_taxdump_dir = ch_taxdump          // reused by the decon evidence branch
     INPUT_TAXONOMY(ch_input, ch_taxdump)
     ch_input = INPUT_TAXONOMY.out.samples
     ch_declared_assemblies = ch_input.map { meta, reads -> tuple(meta.sample, meta) }
@@ -350,11 +344,8 @@ workflow {
     ========================================================================================
     */
     if (params.run_decon_contigs || (capabilities.scaffold && params.run_decon_scaffolds)) {
-        SETUP_DECONTAM_DBS(ch_taxdump)
-        
-        // Store outputs for later use
+        SETUP_DECONTAM_DBS()
         ch_gxdb_dir = SETUP_DECONTAM_DBS.out.gxdb_dir
-        ch_diamond_db = SETUP_DECONTAM_DBS.out.diamond_db
     }
     
     // BUSCO databases — one download per DISTINCT lineage across all samples

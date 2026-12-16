@@ -1,11 +1,4 @@
-# Component-to-chromosome assessment pilot
-
-Built 2026-12-02; [full-size native acceptance](../planning_docs/component-chromosome-01-assessment.md)
-passed 2026-12-03 (controller 1581099). The consumer is integrated into ordinary
-enabled, non-validate-only pangenome QC. It is independent of growth/ordination
-controls and runs once per species graph. Combined production publication/resume
-acceptance remains pending; no new production run has been launched here.
-It does not rebuild assemblies, modify the accepted OG, or add error calls.
+# Component-to-chromosome assessment
 
 ## Evidence and counting policy
 
@@ -88,36 +81,3 @@ renderer are separate inputs; plot-only revisions do not change native extractio
 Original-path exports, temporary graphs and component GFAs stay in Nextflow work.
 Published evidence includes summaries, full matrix, path membership/segments,
 compressed original-node membership ranges, scope, accepted identity and versions.
-The review archive includes those published products, input fingerprints and log.
-
-## Run on CREST
-
-Sync the pipeline changes, then submit from the project root:
-
-```bash
-mkdir -p comparisons/component-chromosome-01
-
-sbatch --parsable --partition=normal --job-name=graph_components \
-    --time=2-00:00:00 --nodes=1 --cpus-per-task=1 \
-    --output=comparisons/component-chromosome-01/slurm-%j.out \
-    gcl_genome_assembly/scripts/comparisons/run_component_chromosome_qc.sh \
-    "$PWD/genome_assembly" \
-    "$PWD/comparisons/graph-qc-reporting-01/results" \
-    373251 "$PWD/comparisons/component-chromosome-01"
-```
-
-The supplied accepted-QC directory must contain the YAML/provenance for this exact
-OG. A SHA mismatch fails before decomposition. Repeating the submission uses the
-isolated pilot's normal `-resume`; do not overlap controllers in its launch directory.
-
-Read `comparisons/component-chromosome-01/results/pangenome/373251/qc/components/component_report.md`.
-Return `comparisons/component-chromosome-01.review.tar.gz` and `slurm-<jobid>.out`.
-All three tasks are new on the first pilot run. No assembly, graph construction,
-Gretl/Panacus or read mapping is rerun. First production use also schedules the
-three consumer tasks; the standalone pilot cache is not automatically imported
-across workflow namespaces/launch directories. Production report/publication
-acceptance can be combined with the next accepted mapper work rather than
-launching another full-cohort run just for presentation.
-
-Native method: [ODGI explode](https://odgi.readthedocs.io/en/stable/rst/commands/odgi_explode.html),
-[pinned source](https://github.com/pangenome/odgi/blob/5e58a324/src/subcommand/explode_main.cpp).

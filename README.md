@@ -5,23 +5,18 @@ manual misassembly review, assembly QC and optional core pangenome construction.
 
 Author: Jason Selwyn · TAMUCC CORE / birdlab (GCL).
 
-The core interface is frozen as **1.0 (2026-11-05)** against the accepted Crest
-reporting integration. Execution acceptance does not imply biological completeness.
-
 ## Start here
 
 - [Supported inputs, controls, outputs and manual cuts](docs/core-interface.md)
-- [Configured default inventory](docs/parameter-defaults.tsv)
-- [Verification and native acceptance](docs/verification.md)
-- [Freeze changes and final cached check](docs/core-freeze-2026-11-05.md)
-- [Maintained source layout and retired components](docs/repository-layout.md)
-- [Pangenome tool corrections and biological rationale](docs/pangenome-tool-changes.md)
-- [Combined pangenome consumers, full report and CREST integration run](docs/pangenome-integration.md)
-- [Canonical completion checklist](planning_docs/remaining-pipeline-work-2026-10-15.md)
-- [Agreed optional extensions](planning_docs/post-core-optional-analyses-plan.md)
-- [PSMC inputs, controls, evidence and first Crest pilot](docs/psmc.md)
-- [FCS-adaptor/GX screening, final audit, GC/coverage plots and optional full BlobTools searches](docs/contamination.md)
-- [R/ggplot2 plotting convention](planning_docs/r-plotting-conventions.md)
+- [Configured defaults](docs/parameter-defaults.tsv)
+- [Verification and resume](docs/verification.md)
+- [Repository layout](docs/repository-layout.md)
+- [Contamination screening, reporting and optional BlobTools searches](docs/contamination.md)
+- [PSMC methods and inputs](docs/psmc.md)
+- [Graph QC and growth](docs/graph-qc-reporting.md)
+- [Pangenome analyses and optional inputs](docs/pangenome-integration.md)
+- [Pangenome tool corrections and rationale](docs/pangenome-tool-changes.md)
+- [Future work and archived sources](docs/future-work.md)
 
 ## Quick start
 
@@ -77,16 +72,21 @@ measure output availability. Compare the underlying measurements within species
 and read types. Earlier FCS recommendations and final audit findings are separate.
 Off, N/A and ? indicate disabled, out of scope and unavailable checks respectively.
 
-Core pangenome outputs include construction/identity audits, sequence accounting,
-sharing/growth, regional attribution, descriptive comparisons and variant export audits.
-Graph representation flags are not automatic assembly-edit recommendations. Biological
-interpretation of private sequence and structural variants remains an extension.
+## Default and optional analyses
 
-Optional PSMC is implemented behind `--run_psmc true`, independently of graph/QC
-toggles. It supports paired same-individual assemblies or a diploid assembly plus
-complete HiFi reads, long-scaffold scope, explicit callability, separately scheduled
-bootstraps and R figures. Mutation rate and generation time default to null for
-unscaled output. Native fixture checks pass; biological Crest acceptance is pending.
+| Analysis | Default | How to use it |
+| --- | --- | --- |
+| Assembly QC and reporting | Final QC and main report on | Choose `--qc_mode none`, `final_only` or `all_stages`. Report generation has its own `--run_report` switch. |
+| Contamination | Contig FCS-adaptor and GX cleanup, final audit | The final screen preserves the exact FASTA. See [FCS and optional full BlobTools evidence](docs/contamination.md). |
+| Pairwise comparisons | Off | Enable `--run_post_assembly true` and keep `--run_pairwise_alignments true`. |
+| Pangenome | Off | Enable `--run_pangenome true` for eligible species. Graph QC includes ODGI/MultiQC, Gretl and sampled HiFi mapping when applicable. Panacus and graph relationships are enabled by default within this branch. |
+| Extra graph analyses | Off | [Private/accessory evidence, whole-graph Swave and Pangrowth](docs/pangenome-integration.md) have separate switches. Use the [manifest preparation helpers](docs/pangenome-integration.md#prepare-optional-inputs) for private evidence and Swave. |
+| Demographic history | Off | Enable `--run_psmc true` for eligible diploid individuals. [PSMC](docs/psmc.md) supports paired assemblies or a single representation with full HiFi reads. |
+
+A single assembly can be reported without a graph. The default graph minimum is
+two individuals of the same species. Two haplotypes of one individual count once.
+Graph source flags describe path-length differences. Review the evidence before
+considering any assembly edits.
 
 ## Resume and validation
 
@@ -95,13 +95,8 @@ published-symlink targets. Do not expect recovery after deleting cached scientif
 Select a new database snapshot directory to refresh stored databases.
 
 ```bash
-python3 scripts/check_repository.py
-python3 -m unittest discover -s tests -p 'test_*.py'
 python3 py_scripts/validate_report.py --root /project/results
 ```
 
-The [verification guide](docs/verification.md) distinguishes controlled fixtures, actual
-rendering checks and native scientific-output acceptance. The latest accepted reporting
-run is recorded in [detailed-report-01](planning_docs/detailed-report-01-assessment.md).
-The codebase no longer carries executable obsolete detector branches or report mockups;
-retired sources remain available in Git history.
+See [verification](docs/verification.md) for additional checks on the scientific
+outputs and cache reuse.

@@ -4,7 +4,7 @@ import csv
 import json
 import re
 from pathlib import Path
-from swave_pilot import run, read_vcf
+from swave_runtime import run, read_vcf
 
 
 def projection_skips(prepared, out):

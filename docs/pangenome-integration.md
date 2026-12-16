@@ -1,11 +1,10 @@
-# Combined pangenome integration and report acceptance
+# Pangenome analysis and reporting
 
-The normal `main.nf` pangenome workflow includes the accepted graph-QC,
+The `main.nf` pangenome workflow includes graph QC,
 ODGI/MultiQC, Panacus sharing/accumulation and variability, Gretl,
 component/chromosome correspondence, and sampled HiFi read-QC consumers.
-The accepted private/accessory, Swave and Pangrowth methods now have optional
-production consumers too. Their native commands and evidence calculations are
-preserved; their presence in a report does not extend their validated scope.
+Private and accessory sequence evidence, Swave and Pangrowth can be enabled
+individually. The table below describes the scope of each analysis.
 
 ## Optional analyses
 
@@ -19,53 +18,60 @@ preserved; their presence in a report does not extend their validated scope.
 
 ```json
 {
-  "private": [{"manifest": "/project/evidence/private/inputs.json"}],
+  "private": [{"manifest": "/project/evidence/private/private_inputs.json"}],
   "swave": [{"manifest": "/project/evidence/swave/inputs.json", "source": "/project/tools/Swave-pinned"}]
 }
 ```
 
-Use the existing preparation helpers to produce the verified manifests. Private
-manifests can list different focal individuals within a species; duplicate
-species/focal pairs are refused. Swave currently accepts one whole_graph manifest per species. Configured species must have an active current graph.
-Current graph/cohort mismatches fail rather than silently importing stale pilot
-evidence. Missing private read databases are recorded as unassessed; production
-does not automatically build full-read databases. The combined acceptance
-launcher requires all cohort read databases before submitting new searches.
+## Prepare optional inputs
 
-Runtime Swave and Pangrowth Python code is now under `py_scripts/`; the old
-pilot paths are compatibility entry points. Production consumers do not call
-diagnostic Nextflow entries or use test fixtures. R presentation remains
-separate from native evidence. Optional branches use ordinary Nextflow caching.
-
-## Whole-graph Swave comparison
-
-From the project root, use a separate comparison session with the existing graph as read-only input.
+Use the accepted result directory for the same species and graph. The following
+examples run from the project root. Set `SOURCE` to that directory, `TAXID`
+to the graph taxid and `FOCAL` to an individual in its identity ledger.
+Use a separate destination for each graph and focal individual. Swave verifies
+its pinned source archive and model. Use Python with tar extraction filters.
 
 ```bash
-mkdir -p comparisons/swave-whole-373251-01
-sbatch --parsable --partition=normal --job-name=swave_all --time=4-00:00:00 --nodes=1 --cpus-per-task=1 \
-  --output=comparisons/swave-whole-373251-01/slurm-%j.out \
-  gcl_genome_assembly/scripts/comparisons/run_swave_whole.sh "$PWD" 373251
+helpers="$PWD/gcl_genome_assembly/py_scripts"
+inputs="$PWD/comparisons/optional-inputs/$TAXID"
+python3 "$helpers/prepare_private_evidence_inputs.py" \
+    --project "$PWD" --source "$SOURCE" --taxid "$TAXID" \
+    --focal "$FOCAL" --out "$inputs/private/$FOCAL"
+python3 "$helpers/prepare_swave_inputs.py" --whole \
+    --source "$SOURCE" --taxid "$TAXID" --out "$inputs/swave"
 ```
 
-The launcher uses prepare_swave_pilot.py --whole. Regional manifests are rejected by
-the production module. One preparation task scans the raw VCF and collects the
-allele nodes from the GFA. Up to eight chromosome jobs run concurrently, each
-requesting eight CPUs and passing that allocation to Swave. Counts in
-eligibility.tsv account for every raw record, including chromosomes without eligible
-sites. The review archive contains summaries. Full native records remain under
-comparisons/swave-whole-373251-01/results. Resource requirements for the full
-cohort still need measurement.
+For the example JSON above, set the private manifest to
+`$inputs/private/$FOCAL/private_inputs.json`. For Swave, use the absolute
+`swave_inputs` and `swave_source` values in `$inputs/swave/params.json` as
+`manifest` and `source`. Save the combined JSON and supply its absolute path
+to `--pangenome_optional_inputs`. Enable each requested branch separately.
+Omit unused entries. Pangrowth needs no external manifest.
 
-The separate run_pangenome_integration.sh launcher now starts an isolated session
-and work directory beneath comparisons. It can recompute the entire pipeline.
-Use the focused launcher above for Swave acceptance.
+Multiple private focal individuals can share a species. Duplicate species/focal
+pairs are rejected. Swave accepts one whole-graph manifest per configured
+species. The workflow verifies current graph and cohort identities. Missing
+full-read databases are recorded as unassessed. Use `--require-read-evidence`
+on the private preparation command to require complete read evidence.
 
-Detailed optional outputs:
+## Reports and dependencies
 
-- `pangenome/<taxid>/private/private_evidence_report.md` links every focal report,
-  every selected window/control, native assembly/read evidence and availability.
-- `pangenome/<taxid>/variants/swave/swave_pilot_report.md` includes native calls,
-  unique event/genotype keys and all selected source-site outcomes.
-- `pangenome/<taxid>/pangrowth/report/pilot_report.md` compares canonical k-mer
-  curves with graph-bp curves without equating their units.
+The main report includes an overview, haplotype PCoA and Swave site density
+when available. Open `reports/main/pangenome_<taxid>.md` for source representation,
+component correspondence, read agreement, relationships, accumulation and optional
+evidence. The density counts sites with split calls per reference Mb. Multiple
+allele records can originate from one site. Projection errors remain unassessed.
+CLIP traversal counts visits along retained paths. A shorter path alone cannot
+establish missing genomic sequence.
+
+| Runtime source | Purpose |
+| --- | --- |
+| `py_scripts/swave_runtime.py` and `swave_chromosome.py` | Run the pinned caller and record chromosome-level projection issues. |
+| `py_scripts/swave_report.py` | Reconcile calls, original sites and unassessed records across the graph. |
+| `py_scripts/pangrowth.py` | Prepare CLIP sequences, count k-mers and compare accumulation. |
+| `environments/swave.yml` and `environments/pangrowth.yaml` | Provide dependencies for each optional branch. |
+
+Regional attribution uses `py_scripts/pangenome_regional_check.py` at runtime.
+See [graph QC](graph-qc-reporting.md), [private evidence](pangenome-private-evidence.md)
+and [verification](verification.md). Changing a script or an environment path
+can invalidate the corresponding Nextflow cache entry.

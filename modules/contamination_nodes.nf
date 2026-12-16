@@ -29,26 +29,6 @@ SPECIFICATIONS
     """
 }
 
-process CONTAMINATION_MEGABLAST_REMAINING {
-    conda 'conda-forge::python=3.11'
-    cpus 1
-    memory '1 GB'
-    time '1h'
-    cache false
-
-    input:
-    path plan
-    path helper
-
-    output:
-    path 'remaining.json'
-
-    script:
-    """
-    python3 contamination_workers.py remaining --plan ${nodeQuote(plan)} --out remaining.json
-    """
-}
-
 process CONTAMINATION_MEGABLAST_POOL {
     // The coordinator owns its Slurm children so unused pending requests can retire.
     executor 'local'

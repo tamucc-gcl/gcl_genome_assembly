@@ -1,16 +1,15 @@
-# Frozen core interface — 1.0
+# Pipeline interface and core 1.0 baseline
 
-Frozen 2026-11-05 against Nextflow 23.10.1 and the accepted detailed-report-01 run.
+The core was frozen on 2026-11-05 against Nextflow 23.10.1 and the accepted detailed-report-01 run.
 The interface covers supported inputs, flags, output locations and coordinate/decision
 semantics. It does not freeze biology, dependency image tags or optional future analyses.
 Changing this contract requires documentation and relevant regression checks.
 
 Accepted optional pangenome consumers are documented in
 [combined pangenome integration](pangenome-integration.md). Private/accessory
-measurement windows, bounded Swave interpretation and whole-CLIP Pangrowth are
-independently default-off. Their explicit scope manifests are checked against
-current species/graph/cohort identities; they do not change core graph admission,
-variant exports or assembly decisions.
+measurement windows, whole-graph Swave and whole-CLIP Pangrowth each default to
+off. Private evidence and Swave use explicit input manifests. Pangrowth takes
+its inputs from the graph workflow.
 
 ## Entry points and configuration
 
@@ -29,23 +28,11 @@ The Hi-C table is optional. Relative read paths resolve against the table contai
 them, not the launch directory. Explicit CLI settings override the parameter file.
 Default values live in [nextflow.config](../nextflow.config); execution profiles
 contain site resource/storage settings and must be adapted for another cluster.
-The [default inventory](parameter-defaults.tsv) records the core snapshot. It does
+The [default inventory](parameter-defaults.tsv) records 372 parameter declarations before profile, file or CLI overrides. The inventory includes legacy switches and does
 not guarantee that every advanced parameter is appropriate for another organism.
 
-For the Crest sibling layout `project/gcl_genome_assembly`, the checkpoint launcher is:
-
-```bash
-sbatch gcl_genome_assembly/run_assembly_checkpoint.sbatch \
-  data/samples.csv data/hic.csv assembly -params-file "$PWD/data/assembly-params.json"
-```
-
-Modes: `validate`, `assembly`, `graph_validate`, `graph_build`. Use `NONE` as the
-second positional argument when there is no Hi-C table. Assembly mode sets graph
-construction off unless explicitly overridden; graph modes select validation/build.
-All biological tuning comes from the sample table, parameter file or explicit flags.
-The convenience `run_assembly.sbatch` delegates to assembly mode with the same first
-two arguments and forwards subsequent Nextflow options. Launchers use symlink publication.
-Direct Nextflow's configurable `publish_dir_mode=link` means hard links, not symlinks.
+Use `--publish_dir_mode symlink` for symbolic links and preserve their work
+directories. The default `link` requests hard links on the same filesystem.
 
 ## Inputs and identity
 
@@ -92,7 +79,13 @@ scaffolder is supported. Shotgun + Hi-C scaffolding is not wired.
 | `pairwise_alignment_mode` | Within-sample, reference or all-pairs modes as validated by the comparison planner |
 | `run_pangenome`, `pangenome_validate_only` | Optional eligible-species graph build or input-only validation |
 | `pangenome_growth`, `pangenome_popstruct` | Accepted sharing/growth/regional and descriptive similarity/ordination/tree outputs |
-| `pangenome_gretl` | Default `true`: supplementary whole-CLIP Gretl graph/group statistics and curated QC heatmap; disable with `false`. Full-size native consumer accepted; combined production report/resume validation pending; [scope](gretl-pilot.md#whole-graph-integration) |
+| `pangenome_gretl` | Whole-CLIP group statistics and QC heatmap, enabled within the graph branch |
+| `pangenome_read_qc` | Enabled for eligible HiFi inputs. Giraffe by default, 10,000 reads per individual. GraphAligner is selectable. |
+| `pangenome_private_evidence`, `pangenome_swave`, `pangenome_pangrowth` | Independently opt in. See [requirements and scopes](pangenome-integration.md). |
+| `run_decon_contigs`, `run_decon_final` | Both true. Contig screening enables the standard FCS route. The final audit requires both switches. |
+| `run_decon_scaffolds` | Optional intermediate screening, off by default |
+| `run_contamination_evidence` | Optional full post-FCS searches. See [database and cleanup requirements](contamination.md). |
+| `run_psmc` | Optional [demographic history](psmc.md), independent of graph construction |
 
 Reference selection is independent of graph admission/construction. Fragmented phased
 assemblies may contribute graph sequence without becoming chromosome voters or references.
@@ -100,12 +93,11 @@ Completeness and scope are explicit; missing chromosome assignments do not imply
 Species-specific parameters (enzymes, mutation rates, motifs, assembly tuning) are not
 project-specific defaults embedded in general launch scripts.
 
-The SyRI/reference-comparison branch remains a separately enabled pilot, not accepted
-graph-wide SV interpretation. PSMC, BlobToolKit rebuilding, graph read-mapping QC,
-private/accessory validation, topology-based SV interpretation and extra graph products
-remain [planned extensions](../planning_docs/post-core-optional-analyses-plan.md).
-Retired prototypes for these products are not working optional modules. Requests to
-enable explicitly retired pangenome branches fail with an unsupported-feature message.
+The separate SyRI comparison and Swave use different inputs and scopes. Swave
+evaluates eligible top-level GREF sites. Private evidence tests selected windows.
+Neither produces automatic assembly edits. The old `run_blobtools_evidence`
+switch is rejected. Use `run_contamination_evidence` for the supported full
+search interface. Full-database end-to-end acceptance remains deferred.
 
 ## Manual cuts and coordinates
 
@@ -155,6 +147,10 @@ disabled sections are omitted rather than represented by empty success figures.
 | `assembly_eligibility.json`, `.tsv`, `.md` | Cohort membership, scope and shared reference decisions |
 | `references/<taxid>/reference.json` | Final linear reference identity, fingerprint and sequence dictionary |
 | `assembly/chimeras/` | Original-coordinate evidence, review instructions, selected-action verification |
+| `reports/main/needs_attention.tsv`, `reports/main/review_matrix.tsv` | Individual findings and per-assembly check states |
+| `assembly/<stage>/decontam/` | Enabled contig, scaffold or final screens, with FCS evidence under `fcs/` |
+| `overview/decontam/contamination_report.md` | Combined FCS stage overview when generated |
+| `reports/main/pangenome_<taxid>.md` | Species-level graph report when available |
 | `qc/assembly/assembly_qc_metrics.csv` | Stage-aware QC measurements; missing values remain missing |
 | `reports/assembly_qc_report.html` | Retained interactive ranking report |
 | `contact_maps/`, `qc/hic/` | Final Hi-C maps, retention and cis/trans metrics |

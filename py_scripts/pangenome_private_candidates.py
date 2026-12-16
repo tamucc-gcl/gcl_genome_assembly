@@ -1,6 +1,6 @@
 """Bounded CLIP private/shared windows from audited biological carrier sets.
 
-This pilot's coordinates are path-traversal offsets within an exact GFA record,
+Window coordinates are path-traversal offsets within an exact GFA record,
 not inferred source-FASTA coordinates. Distinct graph bp and sampled occurrences
 are separate measurements. No alignment/k-mer evidence is generated here.
 """
@@ -62,7 +62,7 @@ def prepare(gfa,ledger,sharing,focal,out,window=1000,quota=50,seed='private-evid
     if window<1 or quota<1:raise ValueError('Window and quota must be positive')
     members=rows(ledger);members.sort(key=lambda r:r['id'])
     if not members or len({r['id'] for r in members})!=len(members):raise ValueError('Empty/duplicate assembly ledger')
-    if len(members)>64:raise ValueError('This bounded pilot supports at most 64 observed haplotypes')
+    if len(members)>64:raise ValueError('Private evidence supports at most 64 observed haplotypes')
     samples=sorted({r['sample'] for r in members})
     if focal not in samples:raise ValueError('Focal individual is not a graph contributor')
     if len(samples)<2:raise ValueError('Cross-individual controls require at least two individuals')
@@ -164,7 +164,7 @@ def prepare(gfa,ledger,sharing,focal,out,window=1000,quota=50,seed='private-evid
                 control=dict(pool[index]);control['control_for']=r['region_id'];matched.append(control)
             else:missing.append(dict(region_id=r['region_id'],reason='No unused same-assembly/source-sequence/length shared control'))
     selected+=matched
-    if not selected:raise ValueError('No private windows meet the declared pilot window size; lower it explicitly or report no eligible regions')
+    if not selected:raise ValueError('No private windows meet the declared window size; lower it explicitly or report no eligible regions')
     wanted=defaultdict(list)
     for r in selected:wanted[(r['assembly'],r['path_record'])].append(r)
     sequences={};node_covered=defaultdict(list)

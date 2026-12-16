@@ -62,8 +62,6 @@ contamination_targeted_blastn	false
 contamination_host_rank	'phylum'
 stop_after_contig_review	false
 max_cpus	64
-max_memory	'700 GB'
-max_time	'240.h'
 outdir	'./results'
 sample_sheet	null
 hic_readsets	null
@@ -214,14 +212,11 @@ inspector_scaffold_assemblyerror_min_bp	10000000
 inspector_scaffold_min_assembly_error_bp	50
 inspector_scaffold_max_assembly_error_bp	10000000
 bwa_mem2_hic_args	''
-hic_coverage_window	100000
 hic_min_mapq	30
 hic_resolutions	'2500000,1000000,500000,250000,100000,50000,10000'
 hic_base_bin	'10000'
 hic_plot_resolutions	'1000000,500000,250000,100000'
 run_hic_balance	true
-hic_min_mapq_raw	30
-hic_min_mapq_filtered	1
 scaffold_min_bp	0
 yahs_round1_min_contig_bp	20000
 yahs_round1_min_mapq	10
@@ -237,6 +232,10 @@ yahs_round2_rounds_per_resolution	null
 yahs_round2_enzyme	null
 yahs_round2_contig_ec	true
 yahs_round2_scaffold_ec	false
+harmonize_scaffold_names	true
+chimera_hifi_context	true
+chimera_hifi_bam_manifest	null
+pangenome_validate_only	false
 harmonize_minimap2_preset	'asm5'
 chimera_break	false
 chimera_detect	true
@@ -286,6 +285,30 @@ pangenome_regional_chunk_bp	25000
 pangenome_cactus_lasttrain	true
 pangenome_vcfbub_max_ref	100000
 pangenome_growth	true
+pangenome_growth_fit_min_units	5
+pangenome_growth_open_cutoff	0.1
+pangenome_gretl	true
+pangenome_read_qc	true
+pangenome_read_qc_mapper	'giraffe'
+pangenome_read_qc_count	10000
+pangenome_read_qc_seed	'graph-read-qc-01'
+pangenome_read_qc_reuse	''
+pangenome_read_qc_cpus	10
+pangenome_read_qc_memory	'80 GB'
+pangenome_read_qc_graphaligner_memory	'160 GB'
+pangenome_read_qc_index_cpus	16
+pangenome_read_qc_index_memory	'160 GB'
+pangenome_read_qc_max_forks	2
+pangenome_private_evidence	false
+pangenome_swave	false
+pangenome_optional_inputs	''
+pangenome_pangrowth	false
+pangenome_pangrowth_ks	'21'
+pangenome_pangrowth_archive	'https://codeload.github.com/gi-bielefeld/pangrowth/tar.gz/ed36fa75b873d280a937280ec2421ae724b36424'
+pangenome_variability_max_exact	65536
+pangenome_variability_replicates	1000
+pangenome_variability_seed	42
+pangenome_variability_work_budget	100000000
 pangenome_growth_coverage	'1,1,1'
 pangenome_growth_quorum	'0,1,0.9'
 pangenome_tier_core	1.00
@@ -312,7 +335,6 @@ tad_resolution	50000
 tad_window_bp	500000
 tad_min_contig_bp	5000000
 tad_max_contigs	0
-telomere_window	10000
 telomere_min_repeats	10
 run_teloclip_extend	true
 teloclip_min_clip	1
@@ -340,13 +362,7 @@ gxdb_dir	"""${params.db_base}/fcs-gx"""
 gxdb_profile	'all'
 gxdb_manifest	null
 gxdb_force	false
-diamond_dmnd	null
-diamond_dir	"""${params.db_base}/diamond"""
-diamond_name	'proteins'
 diamond_taxdump_dir	"""${params.db_base}/ncbi_taxonomy"""
-diamond_profile	'custom'
-diamond_fasta_url	'https://ftp.ncbi.nlm.nih.gov/blast/db/FASTA/nr.gz'
-diamond_taxonmap_url	'https://ftp.ncbi.nlm.nih.gov/pub/taxonomy/accession2taxid/prot.accession2taxid.FULL.gz'
 diamond_force	false
 run_decon_contigs	true
 run_decon_scaffolds	false
@@ -355,7 +371,3 @@ fcs_adaptor_container	'docker://ncbi/fcs-adaptor:0.5.5'
 decon_fcsadaptor_mode	'euk'
 decon_container_engine	'singularity'
 run_blobtools_evidence	false
-evidence_map_preset	'map-hifi'
-evidence_diamond_max_target_seqs	1
-evidence_diamond_evalue	1e-25
-evidence_blob_min_contig_bp	1000
