@@ -117,7 +117,10 @@ workflow PANGENOME {
                     .map { taxid,gbz,og,ledger -> tuple(taxid,gbz,ledger) },ch_hifi,
                     ['pangenome_read_qc.py','pangenome_read_alignments.py'].collect { file("${projectDir}/py_scripts/${it}",checkIfExists:true) },
                     file("${projectDir}/r_scripts/pangenome_read_qc.R",checkIfExists:true))
-                ch_report=ch_report.mix(PANGENOME_READ_QC.out.report,PANGENOME_READ_QC.out.files.flatMap { taxid,files ->
+                // Only Markdown is rebased for the summary report. The main report
+                // reads the optional cohort table through the measurements channel.
+                ch_report = ch_report.mix(PANGENOME_READ_QC.out.report)
+                ch_summary = ch_summary.mix(PANGENOME_READ_QC.out.files.flatMap { taxid,files ->
                     [files].flatten().findAll { it.name=='read_qc_cohort.tsv' }.collect { tuple(taxid,it) }
                 })
                 ch_read_qc_versions=PANGENOME_READ_QC.out.versions
