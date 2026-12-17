@@ -4,6 +4,68 @@ Use this page to keep proposals and recoverable source references between major
 releases. For each addition record the question, expected benefit, available
 evidence, unresolved risks, next experiment and decision date.
 
+## Oxford Nanopore long reads
+
+**17 December 2026 — scope agreed.** The first target is an unpolished
+primary nuclear assembly from one diploid individual without Hi-C. Use
+hifiasm in ONT mode for compatible reads. Same-individual shotgun Illumina
+reads can supply genome-size estimates and independent k-mer QC. Keep
+assembly, mapping and k-mer input choices separate so ONT alone also works.
+
+For diploid long-read samples, plan for one primary assembly without Hi-C
+and two assemblies with Hi-C when phasing is supported. Preserve the
+per-sample `n_hap` override and distinguish partially phased output from
+Hi-C phasing. The primary-only test cannot validate the following extensions.
+Record a decision and date for each after reviewing its evidence.
+
+### Hi-C scaffolding and chimera review
+
+- **Phasing and scaffolding.** Preserve library and read-set identities through
+  the existing Hi-C interface. Test a real ONT and Hi-C sample in both
+  two-output and primary-only modes. Check hifiasm graph identities, YaHS
+  joins, contact maps and coordinate changes across scaffolding rounds.
+  Confirm that the primary-only route uses Hi-C for scaffolding without
+  claiming Hi-C phasing.
+- **Chimera evidence.** Compare known joins and intact controls with ONT
+  spanning reads, assembly alignments and independent Hi-C contacts. Measure
+  how read length, alignment identity, clipping, repeats and split alignments
+  affect false calls before adopting thresholds. Check retained BAM identity
+  and preserve manual decisions tied to the exact assembly. Report unavailable
+  evidence separately from measured zero support.
+- **Finishing.** Test ONT gap filling and telomere extension separately.
+  Verify each changed sequence against spanning reads and its original
+  coordinates before enabling either operation by default.
+
+### Pangenome and demographic inference
+
+- **Pangenome.** Test an eligible cohort with multiple individuals. Check
+  graph membership and representation for primary and paired assemblies.
+  Benchmark ONT graph mapping and private/accessory read support against
+  matched evidence. Track platform and k-mer source so differences in error
+  profiles or missing reads cannot masquerade as sequence absence.
+- **PSMC.** Compare callable sequence, heterozygosity and inferred histories
+  from supported paired assemblies and a primary assembly with matched
+  reads. Evaluate ONT and shotgun Illumina calling separately. Keep the
+  existing HiFi-specific calling route restricted to its validated input.
+
+### Polishing and plant organelles
+
+- **Polishing.** Retain the unpolished baseline. Compare a model-matched
+  ONT consensus polisher, short-read polishing and a combined treatment.
+  Revisit Pilon and alternatives for short-read assemblies as well. Compare
+  base errors, BUSCO, structural changes, haplotype preservation and runtime.
+  Reserve independent validation reads where possible and disclose any
+  overlap between polishing and evaluation data.
+- **Organelle recovery.** A lower-priority pilot can compare GetOrganelle
+  on matched shotgun reads with PMAT2 on ONT reads for plastids and plant
+  mitochondria. Retain unresolved graphs and test read support for alternative
+  paths. Review potential nuclear insertions before using organelle matches
+  to remove nuclear contigs.
+- **Plant organelle annotation.** After recovery is evaluated, compare
+  reproducible annotation options with curated references for both organelles.
+  Check gene boundaries, trans-spliced genes, duplicated regions and partial
+  assemblies. Keep recovery and annotation status separate in the reports.
+
 ## Inversions and rearrangements
 
 **16 December 2026 — archived for the next major revision.** These nine files
