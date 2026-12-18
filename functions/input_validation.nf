@@ -27,7 +27,7 @@ def inputTable(tablePath, required) {
     return [sheet: sheet, rows: rows]
 }
 
-def parseSampleSheet(sampleSheetPath, hicReadsetsPath = null) {
+def parseSampleSheet(sampleSheetPath, hicReadsetsPath = null, boolean ontQc = false) {
     def sampleTable = inputTable(sampleSheetPath, ['sample_id'])
     def libraryTable = hicReadsetsPath
         ? inputTable(hicReadsetsPath, ['sample_id', 'library_id', 'readset_id', 'hic_r1', 'hic_r2'])
@@ -77,8 +77,14 @@ def parseSampleSheet(sampleSheetPath, hicReadsetsPath = null) {
     def samples = []
     def status = []
     def readColumns = ['hifi_bam', 'hic_r1', 'hic_r2', 'sr_r1', 'sr_r2', 'tellseq_r1', 'tellseq_r2']
+    if (ontQc) readColumns << 'ont_fastq'
     table.rows.each { row ->
         def sid = row.sample_id
+        // Prevent a mixed ONT/Illumina row from silently entering SPAdes.
+        if (row.ont_fastq && row.hifi_bam) error "${sid}: supply ONT or HiFi, not both"
+        if (row.ont_fastq && !ontQc) error "${sid}: use ont_read_qc.nf for ONT characterization. ONT assembly is not enabled yet."
+        if (ontQc && !(row.ont_fastq ==~ /(?i).+\.(fastq|fq)\.gz/))
+            error "${sid}: ont_fastq must point to a .fastq.gz or .fq.gz file"
         def reads = [:]
         readColumns.each { key ->
             reads[key] = resolve(row[key], table.sheet)
@@ -101,12 +107,14 @@ def parseSampleSheet(sampleSheetPath, hicReadsetsPath = null) {
             def paths = reads.values().findAll { it != null } + sets.collectMany { [it.r1, it.r2] }
             def missing = paths.findAll { !it.exists() }.unique()
             if (missing) throw new IllegalArgumentException("Missing reads: ${missing.join(', ')}")
-            if (!reads.hifi_bam && !reads.sr_r1) {
+            if (ontQc && paths.any { !it.isFile() || !it.size() })
+                error "${sid}: expected nonempty regular read files"
+            if (!reads.hifi_bam && !reads.ont_fastq && !reads.sr_r1) {
                 def reason = 'No supported assembly reads (HiFi or shotgun); Hi-C-only row retained as an assembly skip'
                 log.info "Skipping '${sid}': ${reason}"
                 status << [sample: sid, status: 'skipped', reason: reason, expected: 0]
             } else {
-                def meta = buildMeta(row + [hifi: reads.hifi_bam != null, hic: !sets.isEmpty(),
+                def meta = buildMeta(row + [hifi: reads.hifi_bam != null, ont: reads.ont_fastq != null, hic: !sets.isEmpty(),
                     shortread: reads.sr_r1 != null, tellseq: reads.tellseq_r1 != null])
                 meta = meta + [hic_readsets: sets.collect { [library_id: it.library_id, readset_id: it.readset_id] }]
                 reads.hic_sets = sets
@@ -115,6 +123,7 @@ def parseSampleSheet(sampleSheetPath, hicReadsetsPath = null) {
                 log.info "Accepted '${sid}': assembler=${meta.assembler}, outputs=${meta.n_hap}, Hi-C libraries=${sets*.library_id.unique().size()}, read sets=${sets.size()}"
             }
         } catch (IllegalArgumentException e) {
+            if (ontQc) error "Invalid sample '${sid}': ${e.message}"
             log.warn "Skipping invalid sample '${sid}': ${e.message}"
             status << [sample: sid, status: 'invalid', reason: e.message, expected: 0]
         }
@@ -133,7 +142,7 @@ def parseSampleSheet(sampleSheetPath, hicReadsetsPath = null) {
         spades: metas.any { it.assembler == 'spades' },
         purge: metas.any { it.assembler == 'hifiasm' && it.dedup == 'purge_dups' },
         scaffold: metas.any { it.assembler == 'hifiasm' && it.hic },
-        shortread_organelle: metas.any { !it.hifi }
+        shortread_organelle: metas.any { !it.hifi && it.shortread }
     ]
     return [samples: samples, status: status, capabilities: capabilities]
 }

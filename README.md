@@ -8,6 +8,7 @@ Author: Jason Selwyn · TAMUCC CORE / birdlab (GCL).
 ## Start here
 
 - [Supported inputs, controls, outputs and manual cuts](docs/core-interface.md)
+- [ONT read characterization with optional matched shotgun reads](docs/ont-read-qc.md)
 - [Configured defaults](docs/parameter-defaults.tsv)
 - [Verification and resume](docs/verification.md)
 - [Repository layout](docs/repository-layout.md)

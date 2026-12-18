@@ -18,7 +18,7 @@
                    (SPAdes->1; hifiasm-> ploidy==1 ? 1 : 2) but OVERRIDABLE via an optional
                    'n_hap' column — e.g. ploidy=2 + n_hap=1 = a collapsed diploid assembly.
       hifi/hic/tellseq/shortread  booleans: which read types are present
-      long_reads   derived: hifi (|| future ONT) -> gates teloclip / long-read gap-fill
+      long_reads   derived from HiFi or ONT. ONT is currently available in read QC.
       assembler    'hifiasm' | 'spades'
       dedup        'purge_dups' | 'redundans' | 'none'   (selectable, input-independent)
       mito_tool    'mitohifi' | 'mitofinder' | 'none'
@@ -54,12 +54,14 @@
 def buildMeta(Map a) {
     def sample  = a.sample_id?.toString()?.trim()
     def hasHifi = a.hifi      as boolean
+    def hasOnt  = a.ont       as boolean
     def hasHic  = a.hic       as boolean
     def hasTell = a.tellseq   as boolean
     def hasSr   = a.shortread as boolean
 
     if (!sample) throw new IllegalArgumentException("missing sample_id")
-    if (!(hasHifi || hasSr))
+    if (hasHifi && hasOnt) throw new IllegalArgumentException("Choose one long-read platform per sample")
+    if (!(hasHifi || hasOnt || hasSr))
         throw new IllegalArgumentException(
             "sample '${sample}': no contig-capable reads (need HiFi or short-read shotgun; " +
             "Hi-C and TellSeq are scaffolding-only)")
@@ -72,7 +74,7 @@ def buildMeta(Map a) {
         return derived()
     }
 
-    def assembler = pick(a.assembler, 'assembler') { hasHifi ? 'hifiasm' : 'spades' }
+    def assembler = pick(a.assembler, 'assembler') { (hasHifi || hasOnt) ? 'hifiasm' : 'spades' }
 
     // ORGANISM ploidy as a positive integer. Accept numeric (1|2|3|4|...) or the words
     // 'haploid'(1) / 'diploid'(2), case-insensitive. Drives genomescope -p and hifiasm --n-hap.
@@ -91,7 +93,7 @@ def buildMeta(Map a) {
         else
             'redundans'
     }
-    def mito = pick(a.mito_tool, 'mito_tool') { hasHifi ? 'mitohifi' : 'mitofinder' }
+    def mito = pick(a.mito_tool, 'mito_tool') { hasHifi ? 'mitohifi' : (hasOnt ? 'none' : 'mitofinder') }
 
     // Organism identity — carried for the organelle reference lookup + plant/animal kingdom
     // decision (wired in Phase 4b). Per-sample; `species` falls back to the global
@@ -111,7 +113,9 @@ def buildMeta(Map a) {
         throw new IllegalArgumentException("sample '${sample}': invalid mito_tool '${mito}' (allowed: mitohifi, mitofinder, none)")
 
     // consistency: assembler must have its contig-source reads
-    if (assembler == 'hifiasm' && !hasHifi)
+    if (hasOnt && assembler != 'hifiasm')
+        throw new IllegalArgumentException("sample '${sample}': ONT requires hifiasm")
+    if (assembler == 'hifiasm' && !(hasHifi || hasOnt))
         throw new IllegalArgumentException("sample '${sample}': assembler=hifiasm but no HiFi reads provided")
     if (assembler == 'spades' && !hasSr)
         throw new IllegalArgumentException("sample '${sample}': assembler=spades but no short-read shotgun provided")
@@ -125,7 +129,7 @@ def buildMeta(Map a) {
     // hifiasm -> 1 if ploidy==1 else 2. The override lets a diploid organism (ploidy=2)
     // yield a single collapsed hifiasm assembly (n_hap=1, --primary) WITHOUT mislabeling it
     // as haploid (ploidy stays 2 for genomescope / --n-hap).
-    def n_hapRaw = pick(a.n_hap, 'n_hap') { ((assembler == 'spades') || (ploidyNum == 1)) ? '1' : '2' }
+    def n_hapRaw = pick(a.n_hap, 'n_hap') { ((assembler == 'spades') || (ploidyNum == 1) || (hasOnt && !hasHic)) ? '1' : '2' }
     def n_hap = (n_hapRaw?.toString()?.trim()?.isInteger()) ? n_hapRaw.toString().trim().toInteger() : null
     if (!(n_hap in [1, 2]))
         throw new IllegalArgumentException("sample '${sample}': invalid n_hap '${n_hapRaw}' (allowed: 1 = one collapsed assembly, 2 = phased diploid)")
@@ -134,7 +138,7 @@ def buildMeta(Map a) {
     if (assembler == 'hifiasm' && params.hifiasm_primary && n_hap != 1)
         throw new IllegalArgumentException("sample '${sample}': hifiasm_primary requires n_hap=1; primary/alternate is not a phased pair")
 
-    return [
+    def result = [
         id:          sample,
         sample:      sample,
         haplotype:   null,
@@ -147,11 +151,14 @@ def buildMeta(Map a) {
         hic:         hasHic,
         tellseq:     hasTell,
         shortread:   hasSr,
-        long_reads:  hasHifi,          // (|| ONT later)
+        long_reads:  hasHifi || hasOnt,
         assembler:   assembler,
         dedup:       dedup,
         mito_tool:   mito
     ]
+    // Avoid changing task hashes for existing non-ONT inputs.
+    if (hasOnt) result.ont = true
+    return result
 }
 
 // ---- Fork sample-level meta into per-haplotype metas (wired during Phase 1 threading) ----
