@@ -9,7 +9,7 @@
 
     Phase 4a-iii: read-source-aware. `reads` is a single HiFi FASTQ for HiFi samples, or
     the Illumina R1+R2 pair for short-read samples; the minimap2 preset is chosen from meta
-    (map-hifi for HiFi, sr for short-read paired-end, map-ont reserved for future long-read).
+    (map-hifi for HiFi, sr for short-read paired-end, map-ont for ONT).
     `minimap2 -ax sr R1 R2` performs paired mapping.
 ========================================================================================
 */

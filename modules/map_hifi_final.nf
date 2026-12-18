@@ -1,7 +1,7 @@
 process MAP_HIFI_FINAL {
     tag "${meta.id}"
     label 'map_hifi_final'
-    publishDir "${params.outdir}/bam/hifi/final", mode: params.publish_dir_mode
+    publishDir "${params.outdir}/bam/${meta.ont ? 'ont' : 'hifi'}/final", mode: params.publish_dir_mode
 
     input:
     tuple val(meta), path(assembly), path(hifi_reads)
@@ -19,7 +19,7 @@ process MAP_HIFI_FINAL {
     samtools faidx ${assembly}
     cp ${assembly}.fai ${meta.id}.reference.fai
     sha256sum ${assembly} > ${meta.id}.reference.sha256
-    minimap2 -t ${map_threads} -ax map-hifi ${assembly} ${hifi_reads} \\
+    minimap2 -t ${map_threads} -ax ${meta.ont ? 'map-ont' : 'map-hifi'} ${assembly} ${hifi_reads} \\
       | samtools sort -@ 1 -m 1G -o ${meta.id}.sorted.bam
     samtools quickcheck ${meta.id}.sorted.bam
     samtools index -@ 1 ${meta.id}.sorted.bam

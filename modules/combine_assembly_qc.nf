@@ -38,10 +38,14 @@ process COMBINE_ASSEMBLY_QC {
     cp -r ${quast_results}/* ${sample_id}_qc_inputs/quast/
     
     # Copy only the MERQURY stats files (not the huge .meryl databases!)
-    cp ${merqury_results}/*.qv ${sample_id}_qc_inputs/merqury/ 2>/dev/null || true
-    cp ${merqury_results}/*.completeness.stats ${sample_id}_qc_inputs/merqury/ 2>/dev/null || true
-    cp ${merqury_results}/*.png ${sample_id}_qc_inputs/merqury/ 2>/dev/null || true
-    cp ${merqury_results}/*.hist ${sample_id}_qc_inputs/merqury/ 2>/dev/null || true
+    if [[ -z "${merqury_results}" ]]; then
+        touch ${sample_id}_qc_inputs/merqury/UNAVAILABLE
+    else
+        cp ${merqury_results}/*.qv ${sample_id}_qc_inputs/merqury/ 2>/dev/null || true
+        cp ${merqury_results}/*.completeness.stats ${sample_id}_qc_inputs/merqury/ 2>/dev/null || true
+        cp ${merqury_results}/*.png ${sample_id}_qc_inputs/merqury/ 2>/dev/null || true
+        cp ${merqury_results}/*.hist ${sample_id}_qc_inputs/merqury/ 2>/dev/null || true
+    fi
     
     # Copy BUSCO results - only the summary files
     for busco_dir in ${busco_results}; do

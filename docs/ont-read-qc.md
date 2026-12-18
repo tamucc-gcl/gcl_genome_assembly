@@ -1,8 +1,47 @@
-# ONT read characterization
+# ONT nuclear assembly and read quality
 
-Use `ont_read_qc.nf` to plan assembly from basecalled ONT genomic DNA reads.
-The workflow does not assemble, filter or polish the ONT input. The main
-assembly workflow rejects ONT rows until nuclear assembly support is enabled.
+Use the standard `main.nf` workflow with one merged, basecalled simplex
+FASTQ.gz per sample. Resolve relative paths from the sample sheet directory.
+Supply a taxid or species and leave the HiFi BAM field empty for ONT rows.
+
+```csv
+sample_id,taxid,ploidy,ont_fastq,sr_r1,sr_r2
+sample_A,12345,2,reads/A.fastq.gz,reads/A_1.fastq.gz,reads/A_2.fastq.gz
+sample_B,12345,2,reads/B.fastq.gz,,
+```
+
+```bash
+nextflow run main.nf -profile slurm -resume --sample_sheet /project/data/samples.csv \
+    --outdir /project/comparisons/ont-assembly/results
+```
+
+The assembler runs once per sample. It uses hifiasm 0.25.0 with `--ont`,
+the allocated threads and an output prefix. Without Hi-C, the default
+`n_hap=1` adds `--primary` and retains the primary graph and FASTA.
+Set `n_hap=2` for two partially phased outputs without Hi-C.
+Diploid Hi-C rows default to two outputs and use the existing Hi-C
+interface. ONT with Hi-C still needs validation on real paired data.
+
+The HiFi tuning settings do not apply to ONT. The optional non-negative
+integers `--hifiasm_ont_rl_cut` and `--hifiasm_ont_sc_cut` pass through
+as `--rl-cut` and `--sc-cut`. Omit both to use native defaults. The input
+FASTQ goes directly to hifiasm. QC thresholds never select assembly reads.
+
+- Assembly files are under `assembly/contig/hifiasm/` and `assembly/final/`.
+  FCS retains the usual pipeline settings. ONT bypasses Inspector, gap filling,
+  telomere extension, organelle assembly, external deduplication and polishing.
+- Depth uses ONT reads with minimap2 `map-ont`. Matched paired shotgun reads
+  feed GenomeScope and Merqury. Without a pair those two measurements are
+  unavailable. A size supplied for the read report only affects nominal depth.
+- With QC enabled the ONT overview is `qc/ont/read_qc.md`. Set
+  `--run_ont_qc false` to skip the raw-read scan and its reports.
+- Chimera detection is off for runs containing ONT. Use a separate supported
+  run for reviewed cuts, PSMC or pangenome work. See [future work](future-work.md).
+
+## Standalone read characterization
+
+Use `ont_read_qc.nf` to inspect reads before assembly. This separate workflow
+does not assemble, filter or polish the ONT input.
 
 ## Run
 

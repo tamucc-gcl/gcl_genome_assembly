@@ -27,7 +27,7 @@ The Hi-C table is optional. Relative read paths resolve against the table contai
 them, not the launch directory. Explicit CLI settings override the parameter file.
 Default values live in [nextflow.config](../nextflow.config); execution profiles
 contain site resource/storage settings and must be adapted for another cluster.
-The [default inventory](parameter-defaults.tsv) records 370 parameter declarations before profile, file or CLI overrides. The inventory includes legacy switches and does
+The [default inventory](parameter-defaults.tsv) records 375 parameter declarations before profile, file or CLI overrides. The inventory includes legacy switches and does
 not guarantee that every advanced parameter is appropriate for another organism.
 
 Use `--publish_dir_mode symlink` for symbolic links and preserve their work
@@ -35,7 +35,7 @@ directories. The default `link` requests hard links on the same filesystem.
 
 ## Inputs and identity
 
-The sample CSV requires `sample_id`. Supported columns include `hifi_bam`,
+The sample CSV requires `sample_id`. Supported columns include `hifi_bam`, `ont_fastq`,
 `hic_r1`, `hic_r2`, `sr_r1`, `sr_r2`, `taxid`, `species`, and `ploidy`.
 Omit unused columns or leave them empty. Sample IDs must be unique, beginning with
 a letter/number and containing only letters, numbers, underscores, periods or hyphens.
@@ -58,8 +58,11 @@ through local NCBI taxonomy with ambiguity checks. Species remain isolated throu
 Ploidy describes the biological individual; it is not inferred from other samples.
 Hi-C-only/no-assembly-read rows produce an explicit skip, not an empty assembly.
 
-HiFi with Hi-C uses phased hifiasm and YaHS; HiFi alone uses hifiasm without Hi-C
-scaffolding. Paired shotgun input uses the supported SPAdes/conditioning route and
+Use one long-read platform per sample. HiFi and ONT default to one primary
+assembly without Hi-C. Diploid samples with Hi-C default to two outputs.
+An explicit `n_hap` value of 1 or 2 overrides the output count independently
+of organism ploidy. See [ONT inputs and optional QC](ont-read-qc.md) for
+limits on downstream analyses. Paired shotgun input alone uses the supported SPAdes/conditioning route and
 its organelle workflow. Linked-read columns are validated but no linked-read
 scaffolder is supported. Shotgun + Hi-C scaffolding is not wired.
 

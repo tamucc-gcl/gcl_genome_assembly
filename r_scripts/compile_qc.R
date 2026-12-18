@@ -505,7 +505,12 @@ kmer_plot <- full_qc_data %>%
         legend.key = element_blank(),
         strip.background = element_blank())
 
-kmer_dims <- plot_dims(kmer_plot)
+kmer_available <- nrow(kmer_plot$data) > 0
+if (!kmer_available) {
+  kmer_plot <- ggplot() + theme_void() +
+    annotate("text", x = 0, y = 0, label = "K-mer QC unavailable\nRequires HiFi or matched shotgun reads")
+}
+kmer_dims <- if (kmer_available) plot_dims(kmer_plot) else list(width = 7, height = 4)
 ggsave(file.path(args$output_dir,
                  'kmer.png'),
        plot = kmer_plot, 

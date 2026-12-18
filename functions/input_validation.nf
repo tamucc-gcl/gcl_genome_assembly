@@ -74,16 +74,26 @@ def parseSampleSheet(sampleSheetPath, hicReadsetsPath = null, boolean ontQc = fa
         checkPath(r2, "${row.sample_id}/${row.readset_id}/R2")
         hicBySample[row.sample_id] << [library_id: row.library_id, readset_id: row.readset_id, r1: r1, r2: r2]
     }
+    if (!ontQc && table.rows.any { it.ont_fastq }) {
+        if (params.run_psmc || params.run_pangenome)
+            error 'ONT support for PSMC and pangenome analyses is pending validation. Run those analyses separately on supported samples.'
+        if (params.chimera_break && params.chimera_break.toString() != 'false')
+            error 'Reviewed chimera cuts on ONT inputs require separate validation'
+        ['hifiasm_ont_rl_cut','hifiasm_ont_sc_cut'].each { key ->
+            def value = params[key]
+            if (value != null && (!(value.toString() ==~ /[0-9]+/) || !value.toString().isInteger()))
+                error "--${key} requires a non-negative integer"
+        }
+    }
     def samples = []
     def status = []
     def readColumns = ['hifi_bam', 'hic_r1', 'hic_r2', 'sr_r1', 'sr_r2', 'tellseq_r1', 'tellseq_r2']
-    if (ontQc) readColumns << 'ont_fastq'
+    if (ontQc || table.rows.any { it.ont_fastq }) readColumns << 'ont_fastq'
     table.rows.each { row ->
         def sid = row.sample_id
         // Prevent a mixed ONT/Illumina row from silently entering SPAdes.
         if (row.ont_fastq && row.hifi_bam) error "${sid}: supply ONT or HiFi, not both"
-        if (row.ont_fastq && !ontQc) error "${sid}: use ont_read_qc.nf for ONT characterization. ONT assembly is not enabled yet."
-        if (ontQc && !(row.ont_fastq ==~ /(?i).+\.(fastq|fq)\.gz/))
+        if ((ontQc || row.ont_fastq) && !(row.ont_fastq ==~ /(?i).+\.(fastq|fq)\.gz/))
             error "${sid}: ont_fastq must point to a .fastq.gz or .fq.gz file"
         def reads = [:]
         readColumns.each { key ->
@@ -107,10 +117,10 @@ def parseSampleSheet(sampleSheetPath, hicReadsetsPath = null, boolean ontQc = fa
             def paths = reads.values().findAll { it != null } + sets.collectMany { [it.r1, it.r2] }
             def missing = paths.findAll { !it.exists() }.unique()
             if (missing) throw new IllegalArgumentException("Missing reads: ${missing.join(', ')}")
-            if (ontQc && paths.any { !it.isFile() || !it.size() })
+            if ((ontQc || row.ont_fastq) && paths.any { !it.isFile() || !it.size() })
                 error "${sid}: expected nonempty regular read files"
             if (!reads.hifi_bam && !reads.ont_fastq && !reads.sr_r1) {
-                def reason = 'No supported assembly reads (HiFi or shotgun); Hi-C-only row retained as an assembly skip'
+                def reason = 'No supported assembly reads (HiFi, ONT or shotgun); Hi-C-only row retained as an assembly skip'
                 log.info "Skipping '${sid}': ${reason}"
                 status << [sample: sid, status: 'skipped', reason: reason, expected: 0]
             } else {
@@ -123,7 +133,7 @@ def parseSampleSheet(sampleSheetPath, hicReadsetsPath = null, boolean ontQc = fa
                 log.info "Accepted '${sid}': assembler=${meta.assembler}, outputs=${meta.n_hap}, Hi-C libraries=${sets*.library_id.unique().size()}, read sets=${sets.size()}"
             }
         } catch (IllegalArgumentException e) {
-            if (ontQc) error "Invalid sample '${sid}': ${e.message}"
+            if (ontQc || row.ont_fastq) error "Invalid sample '${sid}': ${e.message}"
             log.warn "Skipping invalid sample '${sid}': ${e.message}"
             status << [sample: sid, status: 'invalid', reason: e.message, expected: 0]
         }
@@ -135,6 +145,7 @@ def parseSampleSheet(sampleSheetPath, hicReadsetsPath = null, boolean ontQc = fa
     def capabilities = [
         harmonize: metas.findAll { it.assembler == 'hifiasm' }.groupBy { it.taxid?.toString() }
             .any { taxid, group -> group.sum { (it.n_hap ?: 1) as int } >= 2 },
+        ont: metas.any { it.ont == true },
         hifi: metas.any { it.hifi },
         hic: metas.any { it.hic },
         shortread: metas.any { it.shortread },
@@ -142,7 +153,7 @@ def parseSampleSheet(sampleSheetPath, hicReadsetsPath = null, boolean ontQc = fa
         spades: metas.any { it.assembler == 'spades' },
         purge: metas.any { it.assembler == 'hifiasm' && it.dedup == 'purge_dups' },
         scaffold: metas.any { it.assembler == 'hifiasm' && it.hic },
-        shortread_organelle: metas.any { !it.hifi && it.shortread }
+        shortread_organelle: metas.any { !it.hifi && it.shortread && it.mito_tool != 'none' }
     ]
     return [samples: samples, status: status, capabilities: capabilities]
 }

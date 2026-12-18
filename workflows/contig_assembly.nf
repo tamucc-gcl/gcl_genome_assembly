@@ -8,17 +8,17 @@
     single per-sample assemblies channel that the downstream haplotype fork consumes
     unchanged:
 
-      hifiasm : HiFi (+ Hi-C) -> HIFIASM
+      hifiasm : HiFi -> HIFIASM or ONT -> HIFIASM_ONT, both with optional Hi-C
       spades  : PE short reads -> SPADES    (single collapsed assembly; meta.n_hap == 1)
 
     The input tuple carries every contig-capable read set so each branch picks what it needs:
-        tuple(meta, hifi_fastq, hic_r1, hic_r2, sr_r1, sr_r2)
+        tuple(meta, long_fastq, hic_r1, hic_r2, sr_r1, sr_r2)
     Hi-C is passed through for hifiasm phasing; sr_* for spades. Unused slots may be null
     (e.g. a hifiasm sample has null sr_r1/sr_r2).
 
     EMITS `assemblies` = tuple(meta, fastas), where `fastas` is the assembler's FASTA output:
-      - diploid hifiasm -> a 2-element list [hap1, hap2]
-      - haploid hifiasm -> a single FASTA (primary)
+      - n_hap=2 hifiasm -> a 2-element list [hap1, hap2]
+      - n_hap=1 hifiasm -> a single FASTA (primary)
       - spades          -> a single FASTA (contigs)
     The fork in main.nf coerces scalar -> [x] and zips against forkHaplotypeMeta(meta),
     so all three shapes flow through untouched (spades / haploid -> one 'primary' unit).
@@ -29,6 +29,7 @@
 ========================================================================================
 */
 
+include { HIFIASM_ONT } from '../modules/hifiasm_ont.nf'
 include { HIFIASM } from '../modules/hifiasm.nf'
 include { SPADES }  from '../modules/spades.nf'
 include { SUBSAMPLE_SHORTREAD } from '../modules/subsample_shortread.nf'
@@ -37,7 +38,7 @@ include { COUNT_SHORTREAD } from '../modules/count_shortread.nf'
 workflow CONTIG_ASSEMBLY {
 
     take:
-    ch_reads   // tuple(meta, hifi_fastq, hic_r1, hic_r2, sr_r1, sr_r2)
+    ch_reads   // tuple(meta, long_fastq, hic_r1, hic_r2, sr_r1, sr_r2)
     ch_traits   // tuple(sample, {telomere_motif, ploidy, haploid_genome_size})
     ch_gsize    // tuple(sample, genome_size_txt)
 
@@ -50,13 +51,14 @@ workflow CONTIG_ASSEMBLY {
     ch_reads
         .branch { meta, hifi, hic1, hic2, sr1, sr2 ->
             spades:  meta.assembler == 'spades'
+            ont: meta.ont == true
             hifiasm: true
         }
         .set { ch_by_assembler }
 
     // --- hifiasm branch: HiFi (+ optional Hi-C). Null Hi-C (HiFi-only rows) -> empty list
     //     so path staging accepts it; HIFIASM gates Hi-C phasing on meta.hic. ---
-    if (capabilities.hifiasm) {
+    if (capabilities.hifi) {
     HIFIASM(
         ch_by_assembler.hifiasm
             .map { meta, hifi, hic1, hic2, sr1, sr2 -> tuple(meta.sample, meta, hifi, hic1 ?: [], hic2 ?: []) }
@@ -68,6 +70,16 @@ workflow CONTIG_ASSEMBLY {
     ch_assemblies = HIFIASM.out.assemblies
     ch_native_graphs = HIFIASM.out.gfa
     ch_versions = ch_versions.mix(HIFIASM.out.versions)
+    }
+
+    // ONT uses the native assembler defaults and does not depend on a genome-size fit.
+    if (capabilities.ont) {
+        HIFIASM_ONT(ch_by_assembler.ont.map { meta, fq, hic1, hic2, sr1, sr2 ->
+            tuple(meta, fq, hic1 ?: [], hic2 ?: [])
+        })
+        ch_assemblies = ch_assemblies.mix(HIFIASM_ONT.out.assemblies)
+        ch_native_graphs = ch_native_graphs.mix(HIFIASM_ONT.out.gfa)
+        ch_versions = ch_versions.mix(HIFIASM_ONT.out.versions)
     }
 
     if (capabilities.spades) {

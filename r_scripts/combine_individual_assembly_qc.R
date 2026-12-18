@@ -97,28 +97,33 @@ mapping_out <- list.files(file.path(input_dir, 'mapping'),
   pivot_wider(names_from = haplotype,
               values_from = value)
  
-qv_out <- read_tsv(file.path(input_dir, 'merqury', str_c(sample_id, 'qv', sep = '.')),
-                   col_names = c('assembly_id', 'error_kmer', 'total_assembly_kmer', 'qv', 'error_rate'),
-                   show_col_types = FALSE) %>%
-  mutate(haplotype = norm_hap(assembly_id),
-         .before = everything(),
-         .keep = 'unused') %>%
-  pivot_longer(cols = -haplotype,
-               names_to = 'metric') %>%
-  pivot_wider(names_from = haplotype,
-              values_from = value)
+if (file.exists(file.path(input_dir, 'merqury', 'UNAVAILABLE'))) {
+  qv_out <- completeness_out <- NULL
+} else {
+  qv_out <- read_tsv(file.path(input_dir, 'merqury', str_c(sample_id, 'qv', sep = '.')),
+                     col_names = c('assembly_id', 'error_kmer', 'total_assembly_kmer', 'qv', 'error_rate'),
+                     show_col_types = FALSE) %>%
+    mutate(haplotype = norm_hap(assembly_id),
+           .before = everything(),
+           .keep = 'unused') %>%
+    pivot_longer(cols = -haplotype,
+                 names_to = 'metric') %>%
+    pivot_wider(names_from = haplotype,
+                values_from = value)
 
-completeness_out <- read_tsv(file.path(input_dir, 'merqury', str_c(sample_id, 'completeness.stats', sep = '.')),
-                         col_names = c('assembly_id', 'kmer_set', 'kmer_found', 'total_hifi_kmer', 'kmer_completeness'),
-                         show_col_types = FALSE) %>%
-  mutate(haplotype = norm_hap(assembly_id),
-         .before = everything(),
-         .keep = 'unused') %>%
-  select(-kmer_set) %>%
-  pivot_longer(cols = -haplotype,
-               names_to = 'metric') %>%
-  pivot_wider(names_from = haplotype,
-              values_from = value)
+  completeness_out <- read_tsv(file.path(input_dir, 'merqury', str_c(sample_id, 'completeness.stats', sep = '.')),
+                           col_names = c('assembly_id', 'kmer_set', 'kmer_found', 'total_hifi_kmer', 'kmer_completeness'),
+                           show_col_types = FALSE) %>%
+    mutate(haplotype = norm_hap(assembly_id),
+           .before = everything(),
+           .keep = 'unused') %>%
+    select(-kmer_set) %>%
+    pivot_longer(cols = -haplotype,
+                 names_to = 'metric') %>%
+    pivot_wider(names_from = haplotype,
+                values_from = value)
+
+}
 
 #### Join it all together ####
 joined_data <- bind_rows(.id = 'analysis',

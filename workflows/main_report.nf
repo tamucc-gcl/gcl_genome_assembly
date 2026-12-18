@@ -103,7 +103,7 @@ workflow MAIN_REPORTING {
         version:workflow.manifest.version,revision:workflow.revision,commit:workflow.commitId,
         run_name:workflow.runName.toString(),profile:workflow.profile.toString(),
         nextflow:nextflow.version.toString(),start:workflow.start.toString(),
-        qc_mode:(params.qc_mode ?: 'all_stages').toString(),chimera_enabled:params.chimera_detect,
+        qc_mode:(params.qc_mode ?: 'all_stages').toString(),chimera_enabled:params.chimera_detect && !samples.any { it.ont },
         painting_enabled:params.report_chromosome_painting,top_scaffolds:params.report_top_scaffolds,
         final_fcs_enabled:params.run_decon_contigs && params.run_decon_final != false,
         contract_enabled:true,samples:samples,contact_maps_enabled:params.run_final_contact_maps != false,

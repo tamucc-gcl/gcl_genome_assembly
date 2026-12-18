@@ -25,8 +25,8 @@ def table(path, rows):
 def parse_model(folder):
     if not folder:
         return {}, "No shotgun reads supplied"
-    source = folder / "summary.txt"
-    if (folder / "exitcode.txt").read_text().strip() != "0" or not source.is_file():
+    source = folder if folder.is_file() else folder / "summary.txt"
+    if not source.is_file() or (folder.is_dir() and (folder / "exitcode.txt").read_text().strip() != "0"):
         return {}, "No usable GenomeScope fit. Check the fit log"
     text = source.read_text()
     result = {}
@@ -152,11 +152,13 @@ def browser_report(out, info, model, rows, sources, depth, fastp):
             f = fastp[key]
             detail += cells(label,f"{f['total_reads']:,}",f"{f['total_bases']:,}",f"{100*f['q30_rate']:.1f}%")
         detail += "</table>"
-        if model:
-            detail += "<table><tr><th>GenomeScope</th><th>Minimum</th><th>Maximum</th></tr>"
-            for field,(left,right) in model.items():
-                detail += cells(field.replace("_"," ").replace("pct","%").capitalize(),f"{left:,}",f"{right:,}")
-            detail += "</table>"
+    elif info["shotgun"]:
+        detail = "<h2>Shotgun evidence</h2><p>" + escape(info["model_status"]) + ".</p>"
+    if model:
+        detail += "<table><tr><th>GenomeScope</th><th>Minimum</th><th>Maximum</th></tr>"
+        for field,(left,right) in model.items():
+            detail += cells(field.replace("_"," ").replace("pct","%").capitalize(),f"{left:,}",f"{right:,}")
+        detail += "</table>"
     header_rows = "".join(cells(r["sample_id"],r["flow_cell_id"],r["basecall_model_version_id"],
                                 f"{int(r['reads']):,}",f"{int(r['bases'])/1e9:.3f}") for r in sources[:50])
     grid = ("Nominal depth uses total bases divided by the upper haploid size estimate or supplied size. "
@@ -175,7 +177,7 @@ td:first-child,th:first-child{{text-align:left}}th{{background:#edf6f6}} .stats{
 Median Q{info['median_read_q']:.1f} · Nominal depth {depth}</div>
 <p>All reads contribute to the plots. Read quality is calculated from the mean base error probability
 across each complete read.</p><img src="{image('reads')}" alt="Read length, quality, density and yield">
-<h2>How much sequence would remain?</h2><p>No ONT filtering has been applied.
+<h2>How much sequence would remain?</h2><p>These are input reads before any assembler filtering.
 Each table row considers one cutoff. The grid combines two cutoffs. {grid} Genome size source — {source}.</p>
 <table><tr><th>Cutoff</th><th>Reads</th><th>Gb</th><th>Yield</th><th>Depth</th></tr>{''.join(limits)}</table>
 <img src="{image('thresholds')}" alt="Yield after applying both thresholds">{detail}
@@ -209,7 +211,7 @@ def report(a):
     info = dict(sample=name, platform="ONT", ploidy=a.ploidy, planned_outputs=a.outputs,
                 **stats, haploid_min_bp=lo or "NA", haploid_max_bp=hi or "NA",
                 size_source=source, depth_min=rows[0]["depth_min"], depth_max=rows[0]["depth_max"],
-                basecall_models=",".join(models), model_status=status, shotgun=bool(a.fastp))
+                basecall_models=",".join(models), model_status=status, shotgun=bool(a.model))
     for r in rows:
         if r["min_read_q"] == 0 or r["min_bp"] == 0:
             info[f"bases_min_{r['min_bp']}bp_Q{r['min_read_q']}"] = r["bases"]
@@ -229,7 +231,7 @@ def report(a):
                   "Nominal depth includes all sequenced bases and can exceed aligned nuclear depth.", ""]
     else:
         lines += ["Genome size unavailable. The grid shows the percentage of input bases retained.", ""]
-    lines += ["Each cell applies both minimums. No ONT reads were filtered.",
+    lines += ["Each cell applies both minimums. These totals describe the input before any assembler filtering.",
               "", "![Yield by length and quality threshold](thresholds.png)", "",
               "[All cutoffs, read counts and bases](thresholds.tsv) · [Sample statistics](summary.tsv)", "",
               "## Read provenance", "", "[Counts and yield by header combination](sources.tsv)", ""]
@@ -254,9 +256,12 @@ def report(a):
             lines.append(f"| {stage.replace('_',' ').capitalize()} | {s['total_reads']:,} | {s['total_bases']:,} | {100*s['q30_rate']:.1f}% |")
         lines += ["", "[Raw MultiQC](../../../shortread/raw/multiqc_report.html) · "
                   "[Trimmed MultiQC](../../../shortread/trimmed/multiqc_report.html) · "
-                  f"[fastp](../../../../fastq/shortread/trimmed/{name}_fastp.html)", "",
-                  f"### GenomeScope · trimmed shotgun reads, k = {a.k}, ploidy = {a.ploidy}", "",
-                  f"{status}. [Model files and fit log](../../../../est_genome_size/{name}/model/)", ""]
+                  f"[fastp](../../../../fastq/shortread/trimmed/{name}_fastp.html)", ""]
+    if a.model:
+        stage = "trimmed" if a.fastp else "raw"
+        source = f"{name}.summary.txt" if a.model.is_file() else f"{name}/model/"
+        lines += ["", f"### GenomeScope · {stage} shotgun reads, k = {a.k}, ploidy = {a.ploidy}", "",
+                  f"{status}. [Model results](../../../../est_genome_size/{source})", ""]
         for key, (left,right) in model.items():
             lines.append(f"- {key.replace('_',' ').replace('pct','%').capitalize()} — {left:,} to {right:,}")
         if not model:

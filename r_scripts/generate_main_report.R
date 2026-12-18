@@ -302,6 +302,12 @@ md <- c('# Genome assembly results','',paste0(nrow(assemblies),if(nrow(assemblie
 graph_records <- list()
 attention <- tibble(Assembly=character(),Area=character(),Item=character(),Issue=character(),Details=character())
 sample_capabilities <- if(length(spec$run$samples)) bind_rows(lapply(spec$run$samples,as_tibble)) else tibble(sample=character(),hifi=logical(),hic=logical(),shortread=logical())
+if (!'ont' %in% names(sample_capabilities)) sample_capabilities$ont <- rep(FALSE,nrow(sample_capabilities))
+if (any(sample_capabilities$ont)) {
+    md <- c(md,'## Oxford Nanopore reads','',
+        'Read depth uses ONT alignments. GenomeScope and Merqury use matched shotgun reads where supplied. Without those reads the k-mer measurements are unavailable.','')
+    if (any(sample_capabilities$ont_qc)) md <- c(md,link('ONT read quality by sample','qc/ont/read_qc.md'),'')
+}
 qc <- optional_tsv(spec$qc)
 if(nrow(qc)>0) {
     hap_columns <- grep('^hap[0-9]+$',names(qc),value=TRUE)
@@ -373,7 +379,7 @@ if(nrow(qc)>0) {
             mutate(metric=unname(labels[metric])) |> pivot_wider(names_from=metric,values_from=value) |> rename(Individual=sample_id)
         if(nrow(sample_capabilities)>0) {
             read_display <- read_display |> left_join(sample_capabilities |> transmute(Individual=sample,
-                `QC reads`=case_when(hifi ~ 'HiFi',shortread ~ 'Shotgun',TRUE ~ 'Not specified')),by='Individual') |> relocate(`QC reads`,.after=Individual)
+                `QC reads`=case_when(hifi ~ 'HiFi',ont ~ 'ONT',shortread ~ 'Shotgun',TRUE ~ 'Not specified')),by='Individual') |> relocate(`QC reads`,.after=Individual)
         }
         if(any(artifacts$type=='contact_map')) read_display <- read_display |> mutate(`Contact maps`=map_chr(Individual,function(s) {
             ids <- assemblies$id[assemblies$sample==s]
@@ -382,7 +388,7 @@ if(nrow(qc)>0) {
             paste(link(assemblies$haplotype[match(maps$id,assemblies$id)],maps$path),collapse=' · ')
         }))
         md <- c(md,'## Final read support','',md_table(read_display),'',
-            'Measurements map QC reads to the finalized assemblies; paired values are hap1 / hap2. Mean depth is length-weighted samtools coverage using HiFi or shotgun reads as indicated, and is not a unique-molecule count. Hi-C retention is the reported retained-pair percentage of mapped pairs; trans:cis is the retained trans-pair count divided by cis pairs. Cis/trans use scaffold identity, so fragmentation itself changes the ratio. Neither depth nor a genome-wide contact ratio establishes support for an individual join. Not measured means unavailable, rather than zero.','',
+            'Measurements map QC reads to the finalized assemblies; paired values are hap1 / hap2. Mean depth is length-weighted samtools coverage using HiFi, ONT or shotgun reads as indicated, and is not a unique-molecule count. Hi-C retention is the reported retained-pair percentage of mapped pairs; trans:cis is the retained trans-pair count divided by cis pairs. Cis/trans use scaffold identity, so fragmentation itself changes the ratio. Neither depth nor a genome-wide contact ratio establishes support for an individual join. Not measured means unavailable, rather than zero.','',
             link('Source measurements','reports/main/final_read_support.tsv'),'')
     }
 }
@@ -843,7 +849,8 @@ if(isTRUE(spec$run$contract_enabled)) {
         a <- assemblies[i,];cap <- sample_capabilities |> filter(sample==a$sample)
         has_hifi <- nrow(cap)>0 && isTRUE(cap$hifi[[1]])
         has_hic <- nrow(cap)>0 && isTRUE(cap$hic[[1]])
-        has_reads <- has_hifi || (nrow(cap)>0 && isTRUE(cap$shortread[[1]]))
+        has_kmers <- has_hifi || (nrow(cap)>0 && isTRUE(cap$shortread[[1]]))
+        has_reads <- has_kmers || (nrow(cap)>0 && isTRUE(cap$ont[[1]]))
         final_qc <- if(nrow(qc)>0) qc |> filter(sample_id==a$sample,stage=='final') else tibble()
         slot <- if(a$haplotype=='primary') 'hap1' else a$haplotype
         measured <- function(analysis_name,metric_name,allow_na=FALSE) {
@@ -853,7 +860,7 @@ if(isTRUE(spec$run$contract_enabled)) {
         }
         check_output('Final QC',a$id,qc_enabled,measured('quast','N50'))
         check_output('Final BUSCO',a$id,qc_enabled,measured('busco','complete') && measured('busco','total_busco'))
-        check_output('Final k-mer QC',a$id,qc_enabled,measured('merqury','qv') && measured('merqury','kmer_completeness'),has_reads,'Requires QC reads and their k-mer database')
+        check_output('Final k-mer QC',a$id,qc_enabled,measured('merqury','qv') && measured('merqury','kmer_completeness'),has_kmers,'Requires HiFi or matched shotgun reads')
         check_output('Final snail plot',a$id,qc_enabled,has_artifact('snail',a$id))
         check_output('Final mapped-read depth',a$id,qc_enabled,measured('mapped_reads','coverage'),has_reads,'Requires QC reads')
         check_output('Final Hi-C metrics',a$id,qc_enabled,all(map_lgl(c('retention_pct','trans_to_cis','cis_pairs','trans_pairs'),function(m) measured('hic_contact',m,allow_na=m %in% c('retention_pct','trans_to_cis')))),has_hic,'Requires Hi-C reads; undefined ratios are not treated as missing output files')

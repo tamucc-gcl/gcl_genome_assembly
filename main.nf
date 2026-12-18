@@ -7,7 +7,7 @@ nextflow.enable.dsl=2
     Genome Assembly and Scaffolding Pipeline
 ========================================================================================
     Author: Jason Selwyn
-    Description: Pipeline for assembling and scaffolding genomes from HiFi and Hi-C reads
+    Description: Pipeline for assembling and scaffolding genomes from HiFi, ONT or paired shotgun reads with optional Hi-C
     
     MODULAR DESIGN:
     - Maximum parallelization
@@ -130,6 +130,7 @@ include { forkHaplotypeMeta } from './functions/meta.nf'
 */
 include { HIC_QC as HIC_QC_RAW } from './workflows/hic_qc.nf'
 include { HIC_QC as HIC_QC_TRIMMED } from './workflows/hic_qc.nf'
+include { ONT_READ_QC } from './workflows/ont_read_qc'
 include { HIFI_QC } from './workflows/hifi_qc.nf'
 
 // Assembly
@@ -435,7 +436,7 @@ workflow {
     /*
     ========================================================================================
         STEP 4: Assemble contigs — assembler selector (hifiasm | spades)
-        hifiasm: HiFi(+Hi-C) -> hap1+hap2 (diploid) / primary (haploid)
+        hifiasm: HiFi or ONT with optional Hi-C -> primary or hap1 + hap2
         spades:  PE short reads -> one collapsed 'primary' assembly
     ========================================================================================
     */
@@ -631,7 +632,7 @@ workflow {
     def privateOn = params.run_pangenome && !params.pangenome_validate_only && params.pangenome_private_evidence
     if (qc_on || privateOn) {
         // With assembly QC disabled, count only contributor HiFi reads for eligible graphs.
-        merylInputs = ch_qc_reads
+        merylInputs = READ_PREPARATION.out.kmer_reads
         if (!qc_on) {
             merylInputs = ASSEMBLY_ELIGIBILITY.out.manifest.flatMap { manifest ->
                 new groovy.json.JsonSlurper().parse(manifest).cohorts.findAll { it.ready }
@@ -744,6 +745,10 @@ workflow {
         HIC_QC_RAW(READ_PREPARATION.out.hic_raw, "raw")
         HIC_QC_TRIMMED(READ_PREPARATION.out.hic_trimmed, "trimmed")
         ch_versions = ch_versions.mix(HIC_QC_RAW.out.versions)
+    }
+    if (qc_on && capabilities.ont && params.run_ont_qc) {
+        ONT_READ_QC(ch_input, ch_declared_assemblies, READ_PREPARATION.out.genome_results,
+            READ_PREPARATION.out.fastp, validated_inputs.samples.count { it[0].ont == true })
     }
     if (qc_on && capabilities.hifi) {
         HIFI_QC(READ_PREPARATION.out.hifi)
@@ -881,8 +886,8 @@ workflow {
 
     // Mapping is reusable evidence; rendering remains gated by QC/post-assembly.
     ch_final_hifi_bam = Channel.empty()
-    if (capabilities.hifi && (params.run_final_hifi_mapping || (qc_on && post_on))) {
-        FINAL_READ_EVIDENCE(ch_finalized_assembly, READ_PREPARATION.out.hifi,
+    if ((capabilities.hifi || capabilities.ont) && (params.run_final_hifi_mapping || (qc_on && post_on))) {
+        FINAL_READ_EVIDENCE(ch_finalized_assembly, READ_PREPARATION.out.long_reads,
             qc_on && post_on, ch_coverage_book_script)
         ch_final_hifi_bam = FINAL_READ_EVIDENCE.out.bam
         ch_versions = ch_versions.mix(FINAL_READ_EVIDENCE.out.versions)
@@ -940,7 +945,7 @@ workflow {
             ch_detailed_report,ch_viz_dotplot,ch_viz_riparian,ch_final_contact_maps,
             ORGANELLE.out.circular_map,ORGANELLE.out.stats,ORGANELLE.out.annotation,ORGANELLE.out.recovery_status,
             ch_qc_plots,ch_teloclip_stats_for_report,ch_qc_report_html,ch_snail_final,
-            ch_input.map { meta,reads -> [sample:meta.sample.toString(),hifi:meta.hifi==true,hic:meta.hic==true,shortread:meta.shortread==true] }.toList(),
+            ch_input.map { meta,reads -> [sample:meta.sample.toString(),hifi:meta.hifi==true,ont:meta.ont==true,ont_qc:meta.ont==true && qc_on && params.run_ont_qc,hic:meta.hic==true,shortread:meta.shortread==true] }.toList(),
             CHIMERA.out.registry,RUN_PROVENANCE.out.files,PSMC_ANALYSIS.out.report,ch_contamination_reports)
     }
 }

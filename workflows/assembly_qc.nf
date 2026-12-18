@@ -138,7 +138,10 @@ workflow ASSEMBLY_QC {
     ========================================================================================
     */
     QUAST.out.results
-        .join(MERQURY.out.results, by: 0)
+        .join(MERQURY.out.results.mix(
+            assemblies.filter { m, fa -> m.ont && !m.shortread }
+                .map { m, fa -> m.sample }.unique().map { sample -> tuple(sample, []) }
+        ), by: 0)
         .join(ch_busco_by_sample, by: 0)
         .join(ch_mapping_by_sample, by: 0)
         .map { sample_id, quast_results, merqury_results,

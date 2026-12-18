@@ -8,7 +8,7 @@ Author: Jason Selwyn · TAMUCC CORE / birdlab (GCL).
 ## Start here
 
 - [Supported inputs, controls, outputs and manual cuts](docs/core-interface.md)
-- [ONT read characterization with optional matched shotgun reads](docs/ont-read-qc.md)
+- [ONT assembly and read QC with optional matched shotgun reads](docs/ont-read-qc.md)
 - [Configured defaults](docs/parameter-defaults.tsv)
 - [Verification and resume](docs/verification.md)
 - [Repository layout](docs/repository-layout.md)
@@ -43,7 +43,8 @@ that input table. Keep project data, cut sheets and run outputs outside this rep
 | Input | Assembly route | Notes |
 | --- | --- | --- |
 | HiFi + Hi-C | hifiasm, YaHS, refinement/finishing | Library identity retained for evidence |
-| HiFi only | hifiasm, refinement/finishing | No Hi-C scaffolding |
+| HiFi only | hifiasm, refinement/finishing | One primary assembly by default |
+| ONT FASTQ.gz | hifiasm in ONT mode, unpolished | Primary by default without Hi-C. Optional matched shotgun pair for k-mer QC |
 | Paired shotgun reads | SPAdes, supported conditioning | Collapsed/ploidy handling and organelle status are explicit |
 
 Hi-C-only rows are explicit skips. Linked-read scaffolding and shotgun + Hi-C

@@ -15,10 +15,10 @@
       n_hap        OUTPUT haplotype count: 1 (collapsed / short-read / forced-primary) |
                    2 (phased diploid via hifiasm) -> drives the assembly fork and
                    groupKey(sample, n_hap). DISTINCT from ploidy. Derived by default
-                   (SPAdes->1; hifiasm-> ploidy==1 ? 1 : 2) but OVERRIDABLE via an optional
+                   (SPAdes->1; hifiasm-> 1 without Hi-C or if haploid, otherwise 2) but OVERRIDABLE via an optional
                    'n_hap' column — e.g. ploidy=2 + n_hap=1 = a collapsed diploid assembly.
-      hifi/hic/tellseq/shortread  booleans: which read types are present
-      long_reads   derived from HiFi or ONT. ONT is currently available in read QC.
+      hifi/ont/hic/tellseq/shortread  booleans: which read types are present
+      long_reads   derived from HiFi or ONT.
       assembler    'hifiasm' | 'spades'
       dedup        'purge_dups' | 'redundans' | 'none'   (selectable, input-independent)
       mito_tool    'mitohifi' | 'mitofinder' | 'none'
@@ -63,7 +63,7 @@ def buildMeta(Map a) {
     if (hasHifi && hasOnt) throw new IllegalArgumentException("Choose one long-read platform per sample")
     if (!(hasHifi || hasOnt || hasSr))
         throw new IllegalArgumentException(
-            "sample '${sample}': no contig-capable reads (need HiFi or short-read shotgun; " +
+            "sample '${sample}': no contig-capable reads (need HiFi, ONT or short-read shotgun; " +
             "Hi-C and TellSeq are scaffolding-only)")
 
     // precedence helper: row value > global param > derived default
@@ -88,7 +88,8 @@ def buildMeta(Map a) {
     def hgsize = pick(a.haploid_genome_size, 'haploid_genome_size') { null }
 
     def dedup     = pick(a.dedup,     'dedup') {
-        if (assembler == 'hifiasm')
+        if (hasOnt) 'none'
+        else if (assembler == 'hifiasm')
             (params.containsKey('run_purge_dups') && params.run_purge_dups) ? 'purge_dups' : 'none'
         else
             'redundans'
@@ -116,7 +117,7 @@ def buildMeta(Map a) {
     if (hasOnt && assembler != 'hifiasm')
         throw new IllegalArgumentException("sample '${sample}': ONT requires hifiasm")
     if (assembler == 'hifiasm' && !(hasHifi || hasOnt))
-        throw new IllegalArgumentException("sample '${sample}': assembler=hifiasm but no HiFi reads provided")
+        throw new IllegalArgumentException("sample '${sample}': assembler=hifiasm but no HiFi or ONT reads provided")
     if (assembler == 'spades' && !hasSr)
         throw new IllegalArgumentException("sample '${sample}': assembler=spades but no short-read shotgun provided")
     if (assembler == 'spades' && dedup == 'purge_dups')
@@ -125,11 +126,18 @@ def buildMeta(Map a) {
         throw new IllegalArgumentException("sample '${sample}': redundans is not supported on the HiFi route")
 
     // OUTPUT haplotype count (assembly fork + groupKey), DISTINCT from organism ploidy.
+    if (hasOnt && hgsize && hgsize != 'auto' && !(hgsize.toString() ==~ /[1-9][0-9]*[kKmMgG]?/))
+        throw new IllegalArgumentException("sample '${sample}': invalid haploid_genome_size")
+    if (hasOnt && dedup != 'none')
+        throw new IllegalArgumentException("sample '${sample}': ONT currently supports dedup=none")
+    if (hasOnt && mito != 'none')
+        throw new IllegalArgumentException("sample '${sample}': ONT currently supports mito_tool=none")
+
     // Optional per-row 'n_hap' override; else derived: SPAdes -> 1 (collapsed);
-    // hifiasm -> 1 if ploidy==1 else 2. The override lets a diploid organism (ploidy=2)
+    // hifiasm -> 1 without Hi-C or for haploid organisms, otherwise 2. The override lets a diploid organism (ploidy=2)
     // yield a single collapsed hifiasm assembly (n_hap=1, --primary) WITHOUT mislabeling it
     // as haploid (ploidy stays 2 for genomescope / --n-hap).
-    def n_hapRaw = pick(a.n_hap, 'n_hap') { ((assembler == 'spades') || (ploidyNum == 1) || (hasOnt && !hasHic)) ? '1' : '2' }
+    def n_hapRaw = pick(a.n_hap, 'n_hap') { ((assembler == 'spades') || (ploidyNum == 1) || !hasHic) ? '1' : '2' }
     def n_hap = (n_hapRaw?.toString()?.trim()?.isInteger()) ? n_hapRaw.toString().trim().toInteger() : null
     if (!(n_hap in [1, 2]))
         throw new IllegalArgumentException("sample '${sample}': invalid n_hap '${n_hapRaw}' (allowed: 1 = one collapsed assembly, 2 = phased diploid)")

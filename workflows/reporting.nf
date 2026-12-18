@@ -269,12 +269,12 @@ workflow REPORTING {
         .map { meta, reads -> tuple(meta.sample, meta) }
         .join(ch_ploidy_by_sample)
         .map { sample, meta, ploidy ->
-            [ meta.sample, meta.hifi, meta.hic, meta.tellseq, meta.shortread,
+            [ meta.sample, meta.hifi, meta.hic, meta.tellseq, meta.shortread, meta.ont == true,
               meta.assembler, meta.n_hap, ploidy, meta.dedup, meta.mito_tool ]
                 .collect { it == null ? '' : it }.join('\t')
         }
         .collectFile(name: 'run_info.tsv',
-                     seed: ['sample','hifi','hic','tellseq','shortread',
+                     seed: ['sample','hifi','hic','tellseq','shortread','ont',
                             'assembler','n_hap','ploidy','dedup','mito_tool'].join('\t'),
                      newLine: true)
         .ifEmpty(file('NO_RUN_INFO'))

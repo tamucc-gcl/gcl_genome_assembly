@@ -20,6 +20,7 @@ workflow READ_PREPARATION {
     ch_hifi_fastq = Channel.empty()
     ch_hic_trimmed = Channel.empty()
     ch_versions = Channel.empty()
+    ch_fastp = Channel.empty()
 
     if (capabilities.hifi) {
     BAM_TO_FASTQ(
@@ -66,6 +67,7 @@ workflow READ_PREPARATION {
     if (capabilities.shortread && params.run_shortread_trim) {
         TRIM_SHORTREAD(ch_shortread_raw)
         ch_shortread_reads = TRIM_SHORTREAD.out.trimmed_reads
+        ch_fastp = TRIM_SHORTREAD.out.json
         ch_versions = ch_versions.mix(TRIM_SHORTREAD.out.versions)
     } else {
         ch_shortread_reads = ch_shortread_raw
@@ -73,7 +75,7 @@ workflow READ_PREPARATION {
 
     /*
     ========================================================================================
-        STEP 3: Combine HiFi FASTQ with trimmed Hi-C reads
+        STEP 3: Combine long-read FASTQ with trimmed Hi-C reads
     ========================================================================================
     */
     // Full per-sample read bundle for the selector + organelle + genome-size.
@@ -83,9 +85,12 @@ workflow READ_PREPARATION {
     // reads if it has that modality, else a null placeholder from ch_input (immediate).
     // Plain 1:1 joins then emit each sample as soon as ITS OWN reads are ready — no
     // waiting on other samples' BAM_TO_FASTQ / TRIM_HIC / TRIM_SHORTREAD to finish.
-    ch_hifi_slot = ch_hifi_fastq
+    ch_ont = ch_input.filter { meta, reads -> meta.ont == true }
+        .map { meta, reads -> tuple(meta, reads.ont_fastq) }
+    ch_long_reads = ch_hifi_fastq.mix(ch_ont)
+    ch_long_slot = ch_long_reads
         .map { meta, fq -> [ meta.sample, fq ] }
-        .mix( ch_input.filter { meta, reads -> !meta.hifi }.map { meta, reads -> [ meta.sample, null ] } )
+        .mix( ch_input.filter { meta, reads -> !meta.long_reads }.map { meta, reads -> [ meta.sample, null ] } )
 
     ch_hic_slot = ch_hic_prepared
         .map { meta, r1, r2 -> [ meta.sample, [r1, r2] ] }
@@ -97,33 +102,32 @@ workflow READ_PREPARATION {
 
     ch_input
         .map { meta, reads -> [ meta.sample, meta ] }
-        .join( ch_hifi_slot )
+        .join( ch_long_slot )
         .join( ch_hic_slot )
         .join( ch_sr_slot )
-        .map { sample, meta, hifi_fastq, hic_pair, sr_pair ->
+        .map { sample, meta, long_fastq, hic_pair, sr_pair ->
             def hic_r1 = hic_pair ? hic_pair[0] : null
             def hic_r2 = hic_pair ? hic_pair[1] : null
             def sr_r1  = sr_pair  ? sr_pair[0]  : null
             def sr_r2  = sr_pair  ? sr_pair[1]  : null
-            tuple(meta, hifi_fastq, hic_r1, hic_r2, sr_r1, sr_r2)
+            tuple(meta, long_fastq, hic_r1, hic_r2, sr_r1, sr_r2)
         }
         .set { ch_reads_all }
         
-    // Per-sample reads for assembly QC (meryl DB + mapping): HiFi FASTQ for HiFi samples,
+    // Per-sample mapping reads: long-read FASTQ for long-read samples,
     // the Illumina R1+R2 pair for short-read samples. Read-source-aware QC.
     ch_reads_all
-        .map { meta, hifi_fastq, hic_r1, hic_r2, sr_r1, sr_r2 ->
-            meta.assembler == 'hifiasm' ? tuple(meta, hifi_fastq) : tuple(meta, [sr_r1, sr_r2])
+        .map { meta, long_fastq, hic_r1, hic_r2, sr_r1, sr_r2 ->
+            meta.assembler == 'hifiasm' ? tuple(meta, long_fastq) : tuple(meta, [sr_r1, sr_r2])
         }
         .set { ch_qc_reads }
 
     // Genome-size estimation (jellyfish -> GenomeScope2), concurrent with assembly.
-    // Reads by assembler: HiFi for the long-read path, PE for short-read.
-    ch_reads_all
-        .map { meta, hifi_fastq, r1, r2, sr1, sr2 ->
-            def gs_reads = (meta.assembler == 'spades') ? [ sr1, sr2 ] : [ hifi_fastq ]
-            tuple(meta.sample, meta, gs_reads)
-        }
+    // Use the matched shotgun pair for ONT. With no pair, skip both k-mer assays.
+    ch_kmer_reads = ch_qc_reads.filter { meta, reads -> !meta.ont }
+        .mix(ch_shortread_reads.filter { meta, r1, r2 -> meta.ont }
+            .map { meta, r1, r2 -> tuple(meta, [r1, r2]) })
+    ch_kmer_reads.map { meta, reads -> tuple(meta.sample, meta, reads instanceof Collection ? reads : [reads]) }
         .join(ch_ploidy_by_sample)
         .map { sample, meta, gs_reads, ploidy -> tuple(meta, gs_reads, ploidy) }
         .set { ch_gsize_input }
@@ -132,8 +136,11 @@ workflow READ_PREPARATION {
     ch_versions = ch_versions.mix(ESTIMATE_GENOME_SIZE.out.versions)
 
     emit:
-    reads = ch_reads_all                       // (meta, hifi, hic_r1, hic_r2, sr_r1, sr_r2)
+    reads = ch_reads_all                       // (meta, long_fastq, hic_r1, hic_r2, sr_r1, sr_r2)
     qc_reads = ch_qc_reads                     // (meta, read file or paired read list)
+    long_reads = ch_long_reads
+    kmer_reads = ch_kmer_reads
+    fastp = ch_fastp
     hifi = ch_hifi_fastq               // (meta, fastq)
     hic = ch_hic_prepared                      // (sample meta, ordered R1 list, ordered R2 list)
     hic_raw = ch_hic_raw                       // per read set, for raw QC

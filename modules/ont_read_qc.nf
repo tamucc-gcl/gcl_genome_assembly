@@ -74,7 +74,8 @@ process ONT_REPORT {
     output:
     tuple val(meta), path('report'), emit: report
     script:
-    def modelArg = meta.shortread ? "--model '${model}' --fastp '${fastp}'" : ''
+    def modelArg = meta.shortread ? "--model '${model}'" : ""
+    if (fastp) modelArg += " --fastp '${fastp}'"
     def size = meta.haploid_genome_size?.toString()
     def sizeArg = size && size != 'auto' ? "--size '${size}'" : ''
     """

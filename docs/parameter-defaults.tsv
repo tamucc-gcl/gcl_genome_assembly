@@ -92,6 +92,11 @@ qc_flag_largest_upper	1.5
 qc_flag_cohort_mad	3.0
 qc_expected_chrom_count	0
 kmer_size	21
+run_ont_qc	true
+ont_qc_sample_size	10000
+ont_qc_seed	1729
+hifiasm_ont_rl_cut	null
+hifiasm_ont_sc_cut	null
 hifiasm_kmer_length	51
 hifiasm_minimizer_window	51
 hifiasm_bloom_filter_bits	37

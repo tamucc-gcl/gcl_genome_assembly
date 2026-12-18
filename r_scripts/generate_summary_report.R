@@ -240,6 +240,7 @@ if (!is.null(ri) && nrow(ri) > 0) {
   parts <- c(sprintf("HiFi %d", sum(as_lgl(ri$hifi))),
              sprintf("Hi-C %d", sum(as_lgl(ri$hic))),
              sprintf("short-read %d", sum(as_lgl(ri$shortread))))
+  if ("ont" %in% names(ri) && any(as_lgl(ri$ont))) parts <- c(parts, sprintf("ONT %d", sum(as_lgl(ri$ont))))
   if (sum(as_lgl(ri$tellseq)) > 0) parts <- c(parts, sprintf("TellSeq %d", sum(as_lgl(ri$tellseq))))
   asm <- ri %>% count(assembler) %>% mutate(l = sprintf("%s (%d)", assembler, n))
   sample_line <- c(
@@ -559,13 +560,13 @@ if (!is.null(qc_data) && nrow(qc_data) > 0) {
     tier_tbl <- tibble(sample_id = overview_wide$Sample, tier = "unknown")
     if (!is.null(ri) && "sample" %in% names(ri)) {
       ri2 <- ri
-      for (cc in c("hifi", "hic", "shortread"))
+      for (cc in c("hifi", "hic", "shortread", "ont"))
         if (!cc %in% names(ri2)) ri2[[cc]] <- "false"
       tier_tbl <- ri2 %>%
         transmute(sample_id = as.character(sample),
-                  is_hifi = truthy(hifi), is_hic = truthy(hic), is_sr = truthy(shortread)) %>%
-        mutate(tier = case_when(is_hifi & is_hic ~ "hifi+hic",
-                                is_hifi          ~ "hifi",
+                  is_long = truthy(hifi) | truthy(ont), is_hic = truthy(hic), is_sr = truthy(shortread)) %>%
+        mutate(tier = case_when(is_long & is_hic ~ "long+hic",
+                                is_long          ~ "long",
                                 is_sr            ~ "shortread",
                                 TRUE             ~ "unknown")) %>%
         select(sample_id, tier) %>%
@@ -650,8 +651,8 @@ if (!is.null(qc_data) && nrow(qc_data) > 0) {
         left_join(tier_tbl, by = "sample_id") %>%
         mutate(tier = replace_na(tier, "unknown"),
                gate = case_when(
-                 tier == "hifi+hic" & thr_aun_mult > 0 & !is.na(n_chrom) ~ thr_aun_mult * n_chrom,
-                 tier == "hifi"      & thr_aun_ctg  > 0                  ~ thr_aun_ctg,
+                 tier == "long+hic" & thr_aun_mult > 0 & !is.na(n_chrom) ~ thr_aun_mult * n_chrom,
+                 tier == "long"      & thr_aun_ctg  > 0                  ~ thr_aun_ctg,
                  tier == "shortread" & thr_aun_sr   > 0                  ~ thr_aun_sr,
                  TRUE                                                    ~ NA_real_))
 
@@ -807,7 +808,7 @@ if (!is.null(qc_data) && nrow(qc_data) > 0) {
         distinct(tier, n_chrom, gate) %>%
         arrange(tier) %>%
         rowwise() %>%
-        mutate(b = if (isTRUE(tier == "hifi+hic" && !is.na(n_chrom)))
+        mutate(b = if (isTRUE(tier == "long+hic" && !is.na(n_chrom)))
                      sprintf("auN pieces ≤ %g (%g × %g chromosomes) for %s",
                              gate, thr_aun_mult, n_chrom, tier)
                    else sprintf("auN pieces ≤ %g for %s", gate, tier)) %>%
@@ -1526,6 +1527,7 @@ asm_lbl <- if (length(asm_names) == 0) "the configured assembler" else
 narr <- sprintf("This run processed %d sample%s", n_samples, if (n_samples == 1) "" else "s")
 if (!is.null(ri)) {
   inp <- c()
+  if (!is.null(ri) && "ont" %in% names(ri) && any(as_lgl(ri$ont))) inp <- c(inp, sprintf("ONT (%d)", sum(as_lgl(ri$ont))))
   if (sig_hifi) inp <- c(inp, sprintf("HiFi (%d)", sum(as_lgl(ri$hifi))))
   if (sig_hic)  inp <- c(inp, sprintf("Hi-C (%d)", sum(as_lgl(ri$hic))))
   if (sig_sr)   inp <- c(inp, sprintf("short-read (%d)", sum(as_lgl(ri$shortread))))

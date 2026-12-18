@@ -21,7 +21,9 @@ workflow CHIMERA {
     main:
     def absent = file("${projectDir}/assets/NO_PAIRS",checkIfExists:true)
     def noPaf = file("${projectDir}/assets/NO_PAF",checkIfExists:true)
-    def detect_on = capabilities.harmonize && params.harmonize_scaffold_names && params.chimera_detect != false
+    if (capabilities.ont && capabilities.harmonize && params.chimera_detect)
+        log.warn 'Chimera detection is disabled for runs containing ONT reads. Use separate HiFi runs for chimera review.'
+    def detect_on = !capabilities.ont && capabilities.harmonize && params.harmonize_scaffold_names && params.chimera_detect != false
     if (params.chimera_break?.toString() == 'auto') error 'Automatic cutting is deferred; supply a reviewed review.tsv.'
     def retainedBams = params.chimera_hifi_bam_manifest ? new groovy.json.JsonSlurper().parseText(file(params.chimera_hifi_bam_manifest,checkIfExists:true).text) : [:]
     def helpers = { names -> Channel.value(names.collect { file("${projectDir}/py_scripts/${it}",checkIfExists:true) }) }

@@ -152,7 +152,7 @@ workflow HIC_SCAFFOLDING {
         STEP 8.5: Optional Misassembly Correction of Scaffolded Assemblies (Inspector)
     ====================================================================================
     */
-    if (params.run_inspector_scaffolds) {
+    if (capabilities.hifi && params.run_inspector_scaffolds) {
         // Combine each scaffolded haplotype with its sample's HiFi reads (key on meta.sample)
         SCAFFOLD_HIC_ROUND1.out.scaffolds
             .map { meta, scaffold -> [ meta.sample, meta, scaffold ] }
@@ -172,7 +172,7 @@ workflow HIC_SCAFFOLDING {
 
         CORRECT_MISASSEMBLIES_SCAFFOLD(ch_scaffold_correction_input)
         ch_scaffold_corrected = CORRECT_MISASSEMBLIES_SCAFFOLD.out.corrected
-        ch_scaffolds_for_decontam = ch_scaffold_corrected   // per-hap (meta, fasta)
+        ch_scaffolds_for_decontam = ch_scaffold_corrected.mix(SCAFFOLD_HIC_ROUND1.out.scaffolds.filter { m, fa -> m.ont })
     } else {
         ch_scaffolds_for_decontam = SCAFFOLD_HIC_ROUND1.out.scaffolds              // per-hap (meta, fasta)
     }

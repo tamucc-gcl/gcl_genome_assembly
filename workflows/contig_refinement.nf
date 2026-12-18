@@ -109,7 +109,7 @@ workflow CONTIG_REFINEMENT {
         STEP 4.5: Optional Misassembly Correction of Contig Assemblies (Inspector)
     ====================================================================================
     */
-    if (capabilities.hifiasm && params.run_inspector_contigs) {
+    if (capabilities.hifi && params.run_inspector_contigs) {
         ch_hifiasm_output
             .map { meta, fasta -> [ meta.sample, meta, fasta ] }
             .combine( ch_hifi_reads.map { meta, fq -> [ meta.sample, fq ] }, by: 0 )
@@ -128,7 +128,7 @@ workflow CONTIG_REFINEMENT {
 
         CORRECT_MISASSEMBLIES_CONTIG(ch_correction_input)
         ch_corrected = CORRECT_MISASSEMBLIES_CONTIG.out.corrected
-        ch_hifi_conditioned = ch_corrected   // per-hap (meta, fasta)
+        ch_hifi_conditioned = ch_corrected.mix(ch_hifiasm_output.filter { m, fa -> m.ont })
         ch_versions = ch_versions.mix(CORRECT_MISASSEMBLIES_CONTIG.out.versions)
     } else {
         ch_hifi_conditioned = ch_hifiasm_output                           // per-hap (meta, fasta)

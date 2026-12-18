@@ -22,17 +22,17 @@ workflow ASSEMBLY_FINISHING {
     ch_input = ch_assemblies.map { meta, fa, nm -> tuple(meta, fa) }
     ch_after_gap = ch_input
     if (capabilities.scaffold) {
-        GAP_FILLING(ch_input.filter { meta, fa -> meta.assembler == 'hifiasm' && meta.hic }
+        GAP_FILLING(ch_input.filter { meta, fa -> meta.assembler == 'hifiasm' && meta.hifi && meta.hic }
             .map { meta, fa -> tuple(meta.sample, meta, fa) }
             .combine(ch_hifi.map { meta, fq -> tuple(meta.sample, fq) }, by: 0)
             .map { sample, meta, fa, fq -> tuple(meta, fa, fq) })
         ch_filled = GAP_FILLING.out.filled_assembly
         ch_versions = ch_versions.mix(GAP_FILLING.out.versions)
-        ch_after_gap = ch_filled.mix(ch_input.filter { meta, fa -> !(meta.assembler == 'hifiasm' && meta.hic) })
+        ch_after_gap = ch_filled.mix(ch_input.filter { meta, fa -> !(meta.assembler == 'hifiasm' && meta.hifi && meta.hic) })
     }
     ch_finished = ch_after_gap
-    if (capabilities.hifiasm && params.run_teloclip_extend) {
-        TELOCLIP_EXTEND(ch_after_gap.filter { meta, fa -> meta.assembler == 'hifiasm' }
+    if (capabilities.hifi && params.run_teloclip_extend) {
+        TELOCLIP_EXTEND(ch_after_gap.filter { meta, fa -> meta.assembler == 'hifiasm' && meta.hifi }
             .map { meta, fa -> tuple(meta.id, meta, fa) }
             .join(ch_maps, failOnDuplicate: true)
             .map { id, meta, fa, nm -> tuple(meta, fa, nm) }
@@ -47,7 +47,7 @@ workflow ASSEMBLY_FINISHING {
         ch_versions = ch_versions.mix(TELOCLIP_EXTEND.out.versions)
         COLLECT_TELOCLIP_STATS(TELOCLIP_EXTEND.out.stats.map { meta, f -> f }.collect())
         ch_teloclip_stats = COLLECT_TELOCLIP_STATS.out.stats.ifEmpty(file('NO_TELOCLIP'))
-        ch_finished = ch_extended.mix(ch_after_gap.filter { meta, fa -> meta.assembler != 'hifiasm' })
+        ch_finished = ch_extended.mix(ch_after_gap.filter { meta, fa -> meta.assembler != 'hifiasm' || !meta.hifi })
     }
     ch_output = ch_finished.map { meta, fa -> tuple(meta.id, meta, fa) }
         .join(ch_maps, failOnDuplicate: true)
