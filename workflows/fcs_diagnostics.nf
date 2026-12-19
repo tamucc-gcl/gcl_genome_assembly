@@ -45,7 +45,7 @@ workflow FCS_DIAGNOSTICS {
         .join(taxonomy.map { m,p -> tuple(m.id.toString(),p) },failOnDuplicate:true,failOnMismatch:true)
         .join(ch_mapping.map { m,p -> tuple(m.id.toString(),p) },failOnDuplicate:true,failOnMismatch:true)
         .map { id,m,fa,tax,map -> tuple(m,fa,tax,map) }
-    FCS_PLOT_EVIDENCE(ch_plot_inputs,stage,['fcs_plot_evidence.py','contamination_review.py'].collect {
+    FCS_PLOT_EVIDENCE(ch_plot_inputs,stage,['fcs_plot_evidence.py','contamination_review.py','fcs_category_evidence.py'].collect {
         file("${moduleDir}/../py_scripts/${it}",checkIfExists:true) })
     emit:
     metrics = FCS_PLOT_EVIDENCE.out.metrics

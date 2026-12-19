@@ -13,17 +13,36 @@ def write(path,rows,fields):
     with Path(path).open('w',newline='') as f:
         w=csv.DictWriter(f,fields,delimiter='\t',extrasaction='ignore');w.writeheader();w.writerows(rows)
 
-def location(identifier,lengths):
-    name=identifier;parts=[]
-    while name not in lengths:
-        m=re.fullmatch(r'(.+?)(?:~~|~)(\d+)\.\.(\d+)',name)
-        if not m:raise ValueError('GX segment absent from exact metrics dictionary: '+identifier)
-        parts.append((int(m[2]),int(m[3])));name=m[1]
-    lo,hi=0,lengths[name]
-    for a,b in reversed(parts):
-        if not 1<=a<=b<=hi-lo:raise ValueError('GX segment outside parent frame: '+identifier)
-        lo,hi=lo+a-1,lo+b
-    return name,lo,hi
+def location(identifier, lengths, seq_len=None):
+    """Return the exact screened record and its zero-based, half-open GX span."""
+    raw = identifier
+    parts = []
+    while True:
+        # run_gx escapes literal FASTA tildes before adding its own segment
+        # suffixes. Decode only for lookup, never to manufacture coordinates.
+        decoded = raw.replace('{TILDE}', '~')
+        if raw in lengths:
+            if decoded != raw and decoded in lengths:
+                raise ValueError('Ambiguous escaped GX sequence: ' + identifier)
+            name = raw
+            break
+        if decoded in lengths:
+            name = decoded
+            break
+        match = re.fullmatch(r'(.+?)(?:~~|~)(\d+)\.\.(\d+)', raw)
+        if not match:
+            raise ValueError('FCS sequence absent from exact screened FASTA: ' + identifier)
+        parts.append((int(match[2]), int(match[3])))
+        raw = match[1]
+
+    lo, hi = 0, lengths[name]
+    for start, end in reversed(parts):
+        if not 1 <= start <= end <= hi - lo:
+            raise ValueError('GX segment outside parent frame: ' + identifier)
+        lo, hi = lo + start - 1, lo + end
+    if seq_len is not None and hi - lo != int(seq_len):
+        raise ValueError('GX segment length differs from coordinates: ' + identifier)
+    return name, lo, hi
 
 def category(result,division,expected):
     if result.startswith('primary-div'):return 'primary'
@@ -51,8 +70,7 @@ def enrich(sequences,fcs,detail,stage):
         header=next(x for x in lines if x.startswith('#seq-id\t'))
         spans={name:[] for name in lengths}
         for row in csv.DictReader([header[1:]]+[x for x in lines if x and not x.startswith('#')],delimiter='\t'):
-            name,lo,hi=location(row['seq-id'],lengths)
-            if hi-lo!=int(row['seq-len']):raise ValueError('GX segment length differs from coordinates: '+row['seq-id'])
+            name,lo,hi=location(row['seq-id'], lengths, row['seq-len'])
             rec=dict(cohort_assembly=assembly,coordinate_stage=stage,sequence=name,start0=lo,end0=hi,
                      span_bp=hi-lo,result=row['result'],division=row['div'],expected_division=expected,
                      category=category(row['result'],row['div'],expected),alignment_bp='',

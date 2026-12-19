@@ -10,9 +10,9 @@ import csv
 import hashlib
 import json
 from pathlib import Path
-import re
 
 from contamination_review import records
+from fcs_category_evidence import location
 
 
 def read_taxonomy(path):
@@ -23,24 +23,8 @@ def read_taxonomy(path):
     return list(csv.DictReader([header.lstrip('#')] + [x for x in lines if x and not x.startswith('#')], delimiter='\t'))
 
 
-def parent_sequence(identifier, lengths):
-    # GX can report a segment of a segment (e.g. scaffold~a..b~~c..d).
-    # Stop at the nearest exact FASTA name: coordinate-looking text can be a
-    # literal part of that name. Then validate every suffix in its parent's frame.
-    name=identifier
-    segments=[]
-    while name not in lengths:
-        match = re.fullmatch(r'(.+?)(?:~~|~)(\d+)\.\.(\d+)', name)
-        if not match:
-            raise ValueError('FCS sequence absent from exact screened FASTA: ' + identifier)
-        segments.append((int(match[2]),int(match[3])))
-        name=match[1]
-    parent_length=lengths[name]
-    for lo,hi in reversed(segments):
-        if not 1 <= lo <= hi <= parent_length:
-            raise ValueError('FCS segment coordinates outside source: ' + identifier)
-        parent_length=hi-lo+1
-    return name
+def parent_sequence(identifier, lengths, seq_len=None):
+    return location(identifier, lengths, seq_len)[0]
 
 
 def classification(rows):
@@ -73,9 +57,7 @@ def build(fasta, taxonomy, coverage, assembly, stage, out):
     tax_rows = read_taxonomy(taxonomy)
     for row in tax_rows:
         identifier = row['seq-id']
-        name = parent_sequence(identifier,lengths)
-        if identifier == name and int(row['seq-len']) != lengths[name]:
-            raise ValueError('FCS taxonomy length differs from screened FASTA: ' + name)
+        name = parent_sequence(identifier, lengths, row['seq-len'])
         grouped[name].append(row)
     with Path(coverage).open() as handle:
         depth_rows = list(csv.DictReader(handle,delimiter='\t'))
