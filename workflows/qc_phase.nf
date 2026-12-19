@@ -175,7 +175,10 @@ workflow QC_PHASE {
     ch_final_busco_table = ASSEMBLY_QC_FINAL.out.busco_full_table
 
     // Compile cross-stage report: summaries built here + Hi-C metrics from the scaffolding phase.
+    primary_samples = st.finalstage.filter { m, stage, fa -> m.haplotype == 'primary' }
+        .map { m, stage, fa -> m.sample.toString() }.toList().map { ids -> ids.sort().join(',') }
     COMPILE_FINAL_QC(
+        primary_samples,
         ch_all_assembly_summaries.map { sample_id, qc_label, tsv -> tsv }.collect().ifEmpty([]),
         all_bam_metrics.map           { meta, checkpoint, tsv -> tsv }.collect().ifEmpty([]),
         all_pairs_metrics.map         { meta, checkpoint, tsv -> tsv }.collect().ifEmpty([]),
@@ -183,7 +186,7 @@ workflow QC_PHASE {
     )
 
     // Interactive HTML assembly viewer.
-    ASSEMBLY_REPORT(COMPILE_FINAL_QC.out.metrics, assembly_report_script)
+    ASSEMBLY_REPORT(COMPILE_FINAL_QC.out.metrics, assembly_report_script, primary_samples)
 
     emit:
     metrics     = COMPILE_FINAL_QC.out.metrics       // assembly_qc_metrics.csv

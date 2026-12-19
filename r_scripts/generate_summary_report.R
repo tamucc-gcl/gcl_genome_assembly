@@ -930,7 +930,7 @@ if (!is.null(qc_data) && nrow(qc_data) > 0) {
                  values_to = "value",
                  values_drop_na = TRUE) %>%
     filter(!(metric %in% c("error_rate", "error_kmer", "total_assembly_kmer") & analysis == "merqury"),
-           !(metric %in% c("kmer_found", "total_hifi_kmer") & analysis == "merqury"),
+           !(metric %in% c("kmer_found", "total_hifi_kmer", "total_read_kmer") & analysis == "merqury"),
            metric != "total_busco",
            !str_detect(metric, ">=")) %>%
     mutate(value_fmt = case_when(
@@ -1187,7 +1187,7 @@ if (!is.null(qc_data) && nrow(qc_data) > 0) {
                    values_to = "value",
                    values_drop_na = TRUE) %>%
       filter(!(metric %in% c("error_rate", "error_kmer", "total_assembly_kmer") & analysis == "merqury"),
-             !(metric %in% c("kmer_found", "total_hifi_kmer") & analysis == "merqury"),
+             !(metric %in% c("kmer_found", "total_hifi_kmer", "total_read_kmer") & analysis == "merqury"),
              metric != "total_busco",
              !str_detect(metric, ">=")) %>%
       mutate(value_fmt = case_when(

@@ -4,7 +4,7 @@ import json
 import re
 from pathlib import Path
 
-CATEGORIES=('primary','repeat_expected','low_expected','repeat_other','inconclusive','taxonomy_flag','unreported')
+CATEGORIES=('primary','repeat_expected','low_expected','repeat_unassigned','repeat_other','inconclusive','taxonomy_flag','unreported')
 
 def table(path):
     with Path(path).open() as f:return list(csv.DictReader(f,delimiter='\t'))
@@ -47,6 +47,8 @@ def location(identifier, lengths, seq_len=None):
 def category(result,division,expected):
     if result.startswith('primary-div'):return 'primary'
     if result.startswith('contaminant') or result=='same-kingdom-chimeric':return 'taxonomy_flag'
+    if result in ('repeat','low-coverage') and division.strip().lower() in ('','n/a','na','none','-'):
+        return 'repeat_unassigned'
     if expected and division==expected:
         if result=='repeat':return 'repeat_expected'
         if result=='low-coverage':return 'low_expected'
@@ -123,7 +125,7 @@ def enrich(sequences,fcs,detail,stage):
             '[All category/coordinate evidence](cohort_fcs_segments.tsv) · '
             '[All record evidence](cohort_fcs_sequence_evidence.tsv) · '
             '[Displayed records]('+prefix+'_selected.tsv)','']),encoding='utf-8')
-    (detail/'fcs_category_methods.json').write_text(json.dumps(dict(schema='fcs-display-v1',
+    (detail/'fcs_category_methods.json').write_text(json.dumps(dict(schema='fcs-display-v2',
         categories=CATEGORIES,expected_division='GX run-info.asserted-div; no inferred fallback',
         coordinates='0-based half-open on exact screened record; nested suffixes composed',
         composition_denominator='Full mixed-record span, including unreported intervals',

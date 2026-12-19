@@ -303,6 +303,11 @@ graph_records <- list()
 attention <- tibble(Assembly=character(),Area=character(),Item=character(),Issue=character(),Details=character())
 sample_capabilities <- if(length(spec$run$samples)) bind_rows(lapply(spec$run$samples,as_tibble)) else tibble(sample=character(),hifi=logical(),hic=logical(),shortread=logical())
 if (!'ont' %in% names(sample_capabilities)) sample_capabilities$ont <- rep(FALSE,nrow(sample_capabilities))
+has_hic_data <- any(sample_capabilities$hic %in% TRUE)
+has_names <- any(startsWith(names_data$new_name,'chr'))
+has_pairs <- any(assemblies$haplotype != 'primary')
+single_sample <- n_distinct(assemblies$sample)==1
+qc_link_title <- if(single_sample) 'Assembly QC details' else 'Interactive QC rankings'
 if (any(sample_capabilities$ont)) {
     md <- c(md,'## Oxford Nanopore reads','',
         'Read depth uses ONT alignments. GenomeScope and Merqury use matched shotgun reads where supplied. Without those reads the k-mer measurements are unavailable.','')
@@ -327,16 +332,16 @@ if(nrow(qc)>0) {
         mutate(measurement=case_when(metric=='complete' & !is.na(total) & total>0 ~ 100*value/total,
                                     metric=='complete' ~ NA_real_,metric=='N50' ~ value/1e6,TRUE ~ value),
                title=case_when(metric=='complete' ~ 'BUSCO complete (%)',metric=='qv' ~ 'QV',
-                              metric=='kmer_completeness' ~ kmer_title,TRUE ~ 'Scaffold N50 (Mb)'),
+                              metric=='kmer_completeness' ~ kmer_title,TRUE ~ 'N50 (Mb)'),
                display=if_else(is.na(measurement),'Not measured',sprintf('%.1f',measurement)))
     write_tsv(q,file.path(out,'quality_values.tsv'))
     grid <- crossing(assemblies |> select(sample_id=sample,haplotype),
-                     title=c('BUSCO complete (%)','QV',kmer_title,'Scaffold N50 (Mb)')) |>
+                     title=c('BUSCO complete (%)','QV',kmer_title,'N50 (Mb)')) |>
         left_join(q |> select(sample_id,haplotype,title,display),by=c('sample_id','haplotype','title')) |>
         mutate(display=replace_na(display,'Not measured')) |> arrange(sample_id,haplotype) |>
         group_by(sample_id,title) |> summarise(value=paste(display,collapse=' / '),.groups='drop') |>
         pivot_wider(names_from=title,values_from=value) |>
-        select(Individual=sample_id,all_of(c('BUSCO complete (%)','QV',kmer_title,'Scaffold N50 (Mb)')))
+        select(Individual=sample_id,all_of(c('BUSCO complete (%)','QV',kmer_title,'N50 (Mb)')))
     length_display <- assembly_lengths |> arrange(sample,haplotype) |> group_by(sample) |>
         summarise(`Assembly length (Mb)`=paste(sprintf('%.1f',assembly_bp/1e6),collapse=' / '),
                   `Chromosome-assigned (%)`=paste(sprintf('%.1f',chromosome_assigned_percent),collapse=' / '),.groups='drop')
@@ -351,11 +356,15 @@ if(nrow(qc)>0) {
         mutate(!!kmer_title:=if_else(copies>1,
             paste0(if_else(is.na(combined),'Not measured',sprintf('%.1f',combined)),' (',.data[[kmer_title]],')'),.data[[kmer_title]])) |>
         select(-copies,-primary,-combined)
+    if(!has_names) grid <- grid |> select(-`Chromosome-assigned (%)`)
     md <- c(md,'## Assembly quality','',
-        'Paired values are **hap1 / hap2** (additional copies follow in haplotype order). K-mer completeness shows the **combined diploid value (hap1 / hap2)**; for more than two copies it shows their combined value, and a primary/collapsed assembly has one value. Combined completeness is measured directly, not calculated by adding haplotype percentages. Chromosome-assigned percentage is the fraction of total scaffold length with a chromosome name in the final harmonized name map, including composite names; it is not the fraction painted by alignment.','',md_table(grid),'',
+        if(has_pairs) 'Paired values show hap1 / hap2. K-mer completeness shows the combined diploid percentage followed by the two individual percentages.',
+        if(has_names) 'Chromosome-assigned percentage uses final chromosome names.',
+        if(!has_pairs) 'Each primary assembly has one set of measurements. N50 uses the final sequence lengths reported by QUAST.',
+        '',md_table(grid),'',
         link('All QC measurements','qc/assembly/assembly_qc_metrics.csv'))
     interactive <- artifacts |> filter(type=='interactive_qc')
-    if(nrow(interactive)>0) md <- c(md,paste0(' · ',link('Interactive QC rankings',interactive$path[[1]])))
+    if(nrow(interactive)>0) md <- c(md,paste0(' · ',link(qc_link_title,interactive$path[[1]])))
     md <- c(md,'')
 }
 
@@ -388,7 +397,10 @@ if(nrow(qc)>0) {
             paste(link(assemblies$haplotype[match(maps$id,assemblies$id)],maps$path),collapse=' · ')
         }))
         md <- c(md,'## Final read support','',md_table(read_display),'',
-            'Measurements map QC reads to the finalized assemblies; paired values are hap1 / hap2. Mean depth is length-weighted samtools coverage using HiFi, ONT or shotgun reads as indicated, and is not a unique-molecule count. Hi-C retention is the reported retained-pair percentage of mapped pairs; trans:cis is the retained trans-pair count divided by cis pairs. Cis/trans use scaffold identity, so fragmentation itself changes the ratio. Neither depth nor a genome-wide contact ratio establishes support for an individual join. Not measured means unavailable, rather than zero.','',
+            'Mean mapped depth is weighted by final sequence length.',
+            if(has_pairs) 'Paired values show hap1 / hap2.',
+            if(has_hic_data) 'Hi-C retention is the retained fraction of mapped pairs. Trans/cis divides retained trans pairs by cis pairs. Fragmentation affects this ratio.',
+            '',
             link('Source measurements','reports/main/final_read_support.tsv'),'')
     }
 }
@@ -461,12 +473,60 @@ if(nrow(painting)>0) {
     palette <- c(setNames(grDevices::hcl.colors(max(1,length(chromosome_labels)),'Dark 3')[seq_along(chromosome_labels)],chromosome_labels),
                  Unassigned='#D9D9D9',Ambiguous='#666666')
     scope <- tibble()
-    md <- c(md,'## Chromosome structure','',
+    md <- c(md,if(has_names) '## Chromosome structure' else '## Sequence lengths','',
+        if(has_names)
         'Bar length shows scaffold size. Scaffold labels come from the final harmonized name maps; colours come from alignment to one selected final assembly per species, rather than a combined cross-assembly consensus. Grey is unassigned and dark grey is conflicting assignment. Colours summarize qualifying mapping-chain spans, not base-level coverage or proof that a join is supported.','')
     for(taxid in unique(assemblies$taxid)) {
         members <- assemblies |> filter(.data$taxid==.env$taxid,id %in% painted_ids)
         if(nrow(members)==0) next
         inventory <- names_data |> filter(assembly %in% members$id)
+        # Use ranked lengths when neither names nor alignments assign a chromosome.
+        assignments <- painting |> filter(assembly %in% members$id, !chromosome %in% c('Unassigned','Ambiguous'))
+        if(!any(startsWith(inventory$new_name,'chr')) && !nrow(assignments)) {
+            ranked <- inventory |> arrange(assembly,desc(length),new_name) |>
+                group_by(assembly) |> mutate(position=row_number(),running_bp=cumsum(length),
+                    cumulative_share=100*running_bp/sum(length)) |> ungroup()
+            top <- ranked |> filter(position <= as.integer(spec$run$top_scaffolds))
+            totals <- ranked |> group_by(assembly) |> summarise(total_scaffolds=n(),total_bp=sum(length),.groups='drop')
+            summary <- top |> group_by(assembly) |> summarise(shown_scaffolds=n(),shown_bp=sum(length),.groups='drop') |>
+                left_join(totals,by='assembly') |>
+                mutate(unplaced_pieces=total_scaffolds,unplaced_bp=total_bp,taxid=.env$taxid)
+            scope <- bind_rows(scope,summary)
+            write_tsv(top |> transmute(assembly,new_name,length,row=paste(assembly,new_name,sep='|')),
+                      file.path(out,paste0('display_rows_',taxid,'.tsv')))
+            write_tsv(ranked |> select(assembly,new_name,length,position,cumulative_share),
+                      file.path(out,paste0('sequence_lengths_',taxid,'.tsv')))
+            panels <- min(2,nrow(members))
+            bars <- top |> mutate(key=paste(assembly,new_name,sep='|'),key=factor(key,levels=rev(unique(key))))
+            p <- ggplot(bars,aes(length/1e6,key)) +
+                geom_col(width=.74,fill='#176B86') +
+                facet_wrap(~assembly,ncol=panels,scales='free_y') +
+                scale_y_discrete(labels=function(x) sub('^[^|]+[|]','',x)) +
+                scale_x_continuous(expand=expansion(mult=c(0,.05))) +
+                labs(title=paste('Longest sequences ·',species_label(taxid)),x='Sequence length (Mb)',y=NULL) +
+                theme_minimal(base_size=11)+theme(panel.grid.major.y=element_blank(),panel.grid.minor=element_blank())
+            origin <- ranked |> filter(position==1) |> mutate(cumulative_share=0)
+            curve <- ggplot(bind_rows(origin,ranked),aes(cumulative_share,length,colour=assembly)) +
+                geom_step(direction='vh',linewidth=.7)+scale_y_log10(labels=scales::label_number(scale_cut=scales::cut_short_scale()))+
+                scale_x_continuous(breaks=c(0,25,50,75,100),limits=c(0,100),oob=scales::squish)+
+                labs(title='All sequences in descending length order',x='Cumulative assembly span (%)',y='Length (bp)',colour=NULL)+
+                theme_minimal(base_size=11)+theme(legend.position=if(nrow(members)==1)'none' else 'bottom')
+            height <- max(4,1+max(top$position)*.23)*ceiling(nrow(members)/panels)
+            combined <- p / curve + plot_layout(heights=c(height,3.2))
+            filename <- paste0('sequence_lengths_',taxid)
+            for(ext in c('.png','.pdf')) ggsave(file.path(out,paste0(filename,ext)),combined,
+                width=if(panels==1)10 else 14,height=height+3.2,dpi=160,bg='white',limitsize=FALSE)
+            md <- c(md,paste0('**',species_label(taxid),'**'),'',
+                'No chromosome assignments are available. The bars show individual sequences. The curve includes every sequence.','',
+                paste0('![Sequence lengths](reports/main/',filename,'.png)'),'',
+                md_table(summary |> transmute(Assembly=assembly,`Longest sequences`=shown_scaffolds,
+                    `Share of span (%)`=sprintf('%.2f',100*shown_bp/total_bp),
+                    `Remaining sequences`=total_scaffolds-shown_scaffolds,
+                    `Remaining span (Mb)`=sprintf('%.2f',(total_bp-shown_bp)/1e6))),'',
+                link('PDF',paste0('reports/main/',filename,'.pdf')),' · ',
+                link('All ranked lengths',paste0('reports/main/',filename,'.tsv')),'')
+            next
+        }
         # Named chromosomes first; unnamed-only assemblies retain an individual-scaffold view.
         top <- inventory |> group_by(assembly) |>
             filter(if(any(str_detect(new_name,'^chr'))) str_detect(new_name,'^chr') else TRUE) |>
@@ -532,12 +592,12 @@ if(nrow(painting)>0) {
     }
     if(anyDuplicated(scope$assembly)) stop('Assembly displayed in multiple species panels')
     write_tsv(scope,file.path(out,'display_scope.tsv'))
-    scope_display <- scope |> transmute(Assembly=assembly,`Scaffolds shown / total`=paste(shown_scaffolds,total_scaffolds,sep=' / '),
+    scope_display <- scope |> transmute(Assembly=assembly,`Sequences shown / total`=paste(shown_scaffolds,total_scaffolds,sep=' / '),
                                       `Sequence shown (%)`=sprintf('%.1f',100*shown_bp/total_bp))
     md <- c(md,'<details><summary>Figure scope and underlying evidence</summary>','',md_table(scope_display),'',
-        link('Complete scaffold inventory','reports/main/scaffold_inventory.tsv'),' · ',
-        link('Painting blocks','reports/main/painting_blocks.tsv'),'',
-        'Raw mapping chains, filters, coordinate metadata and software versions are retained under reports/chromosome_painting/. These display assignments do not alter assembly names or chimera decisions.','','</details>','')
+        link('Complete sequence inventory','reports/main/scaffold_inventory.tsv'),if(has_names) ' · ',
+        if(has_names) link('Painting blocks','reports/main/painting_blocks.tsv'),'',
+        if(has_names) 'Raw mapping chains, filters, coordinate metadata and software versions are retained under reports/chromosome_painting/. These display assignments do not alter assembly names or chimera decisions.','','</details>','')
 }
 
 # Reconcile a detected event with recorded choices and verified applied actions.
@@ -610,7 +670,7 @@ mitogenomes <- artifacts |> filter(type=='organelle_annotation',str_detect(path,
     group_by(id) |> summarise(Mitogenome=paste(link('GenBank',path),collapse=' · '),.groups='drop')
 if(nrow(mitogenomes)>0) downloads <- downloads |> left_join(mitogenomes,by=c('Individual'='id')) |>
     mutate(Mitogenome=replace_na(Mitogenome,'Not available'))
-downloads_md <- c('## Final assemblies, chromosome name maps and mitogenomes','',md_table(downloads),'')
+downloads_md <- c(if(nrow(mitogenomes)) '## Final assemblies, name maps and mitogenomes' else '## Final assemblies and name maps','',md_table(downloads),'')
 
 # Embed existing final figures directly; their evidence and renderers are unchanged.
 snails <- artifacts |> filter(type=='snail') |> inner_join(assemblies |> select(id,sample,haplotype),by='id')
@@ -630,7 +690,10 @@ if(nrow(snails)>0 || nrow(mito_maps)>0) {
         figures <- figures |> left_join(figure_mito,by=c('Individual'='id'))
     }
     figures <- figures |> mutate(across(everything(),function(x) replace_na(x,'Not available')))
-    md <- c(md,'## Assembly and mitogenome plots','','Final assembly snail plots summarize scaffold lengths, base composition and BUSCO results. Mitogenome maps show annotated feature positions on the organelle sequence; a circular drawing alone does not establish circularity. Colours follow each figure legend. Select an image to open the full figure.','',md_table(figures),'')
+    md <- c(md,if(nrow(mito_maps)) '## Assembly and mitogenome plots' else '## Assembly plots','',
+        'Snail plots summarize sequence lengths, base composition and BUSCO results.',
+        if(nrow(mito_maps)) 'Mitogenome maps show annotated features. A circular drawing alone does not establish circularity.',
+        'Select a figure to open it at full size.','',md_table(figures),'')
 }
 graph <- artifacts |> filter(type=='pangenome')
 if(nrow(graph)>0) {
@@ -801,7 +864,7 @@ for(theme in names(themes)) {
         telomere_extension='Telomere extension',pangenome='Pangenome analyses',pangenome_summary='Pangenome source measurements',
         annotation_counts='Annotation feature counts',annotation_loci='Annotation locus audit',chimera_registry='Chimera assessment coverage',provenance='Software and run provenance',
         graph_review_rows='Source sequence representation measurements',graph_review_audit='Graph source-audit settings and outcome',
-        interactive_qc='Interactive QC rankings',snail='Final assembly snail plots',dotplot='Dotplots',ribbon='Ribbon plots',assembly_details='Detailed assembly report')
+        interactive_qc=qc_link_title,snail='Final assembly snail plots',dotplot='Dotplots',ribbon='Ribbon plots',assembly_details='Detailed assembly report')
     title <- if(type %in% names(heading)) heading[[type]] else str_to_sentence(str_replace_all(type,'_',' '))
     index <- c(index,paste0('<a id="',str_replace_all(type,'_','-'),'"></a>'),'',paste0('### ',title),'')
     if(type=='contact_map') {
@@ -948,6 +1011,32 @@ if('unassessed' %in% names(artifacts)) for(i in which(artifacts$unassessed>0)) {
     finding('Structural variation',species_label(x$id),paste('Sites unassessed after projection errors',x$unassessed),
         link('Check site coordinates',x$path),priority=priorities[3])
 }
+# Check final coverage in its own coordinate frame, including runs without FCS.
+zero_records <- map_dfr(spec$coverage,function(entry) {
+    key <- entry$assembly
+    ref <- names_data |> filter(assembly==key)
+    cov <- optional_tsv(entry$path) |>
+        transmute(new_name=`#rname`,from=as.numeric(startpos),to=as.numeric(endpos),depth=as.numeric(meandepth)) |>
+        filter(new_name!='*')
+    if(!nrow(ref) || anyDuplicated(cov$new_name) || !setequal(cov$new_name,ref$new_name) ||
+       any(cov$from!=1 | cov$to!=ref$length[match(cov$new_name,ref$new_name)]) ||
+       any(!is.finite(cov$depth) | cov$depth<0)) stop('Invalid final coverage for ',key)
+    cov |> filter(depth==0) |> inner_join(ref,by='new_name') |>
+        select(assembly,new_name,old_name,length,depth) |> arrange(desc(length))
+})
+if(nrow(zero_records)) {
+    write_tsv(zero_records,file.path(out,'zero_depth.tsv'))
+    heading <- match('## Final read support',md)
+    if(!is.na(heading)) md <- append(md,c('',link('Sequences with zero mapped read depth','reports/main/zero_depth.tsv')),after=heading)
+    for(key in unique(zero_records$assembly)) {
+        z <- zero_records |> filter(assembly==key)
+        bp <- sum(z$length)
+        finding('Read support',key,sprintf('%d sequences with zero mapped depth, %s bp (%.4f%%). Largest %s (%s bp).',
+            nrow(z),scales::comma(bp,accuracy=1),100*bp/assembly_lengths$assembly_bp[match(key,assembly_lengths$assembly)],
+            z$new_name[1],scales::comma(z$length[1],accuracy=1)),
+            link('Inspect zero-depth sequences','reports/main/zero_depth.tsv'),key)
+    }
+}
 fcs <- tibble(assembly=character(),stage=character(),fcs_status=character(),adaptor_status=character())
 for(i in which(contamination$id!='overview' & !is.na(contamination$content))) {
     entry <- contamination[i,]
@@ -960,6 +1049,9 @@ for(i in which(contamination$id!='overview' & !is.na(contamination$content))) {
         if(x$stage=='final' && isTRUE(x$audit_status=='REVIEW / CLEANUP REQUIRED'))
             finding('Final FCS',x$assembly,sprintf('GX actions %s (review %s), adaptor actions %s',x$fcs_actions,x$fcs_review_actions,x$adaptor_actions),
                     link('Inspect final recommendations',entry$path),x$assembly)
+        if(x$stage!='final' && isTRUE(as.numeric(x$internal_adaptor_intervals)>0))
+            finding('Earlier FCS',x$assembly,paste(x$internal_adaptor_intervals,if(x$internal_adaptor_intervals==1)'internal adaptor interval' else 'internal adaptor intervals','at the',x$stage,'stage'),
+                    link('Review split coordinates',paste0(entry$path,'#internal-adaptor-intervals')),x$assembly,priorities[3])
         if(x$stage!='final' && isTRUE(as.numeric(x$fcs_review_actions)>0))
             finding('Earlier FCS',x$assembly,paste(x$stage,x$fcs_review_actions,'GX review entries before cleanup'),
                     link('Compare with final audit',entry$path),x$assembly,priorities[3])
@@ -1038,8 +1130,10 @@ write_tsv(matrix_rows,file.path(out,'review_matrix.tsv'))
 targets <- c(Quality='reports/main/report_completeness.md',Reads='#final-read-support',`Hi-C`='reports/main/report_completeness.md',
     Chimeras='#assembly-decisions-and-changes',Painting='#chromosome-structure',`Final FCS`='#contamination-evidence',Graph='#pangenome')
 display <- matrix_rows
+if(!has_hic_data) display[['Hi-C']] <- NULL
+if(!has_names && !any(matrix_rows$Painting %in% c('Action','Review','Note','?'))) display$Painting <- NULL
 section_targets <- paste0('#',str_replace_all(tolower(sub('^## ','',md[startsWith(md,'## ')])),' ','-'))
-for(column in names(targets)) for(i in which(display[[column]] %in% c('Action','Review','Note'))) {
+for(column in intersect(names(targets),names(display))) for(i in which(display[[column]] %in% c('Action','Review','Note'))) {
     target <- targets[[column]]
     if(column=='Chimeras' && display[[column]][i]=='Review') target <- 'reports/main/assessment_coverage.md'
     if(display[[column]][i]=='Action' && column!='Chimeras') target <- 'reports/main/report_completeness.md'
@@ -1060,7 +1154,7 @@ if(any(attention$Area=='Pangenome graph')) section <- c(section,
     'Graph ratios compare CLIP path traversal with input length. They do not measure missing DNA or imply an assembly edit.','')
 section <- c(section,link('All individual findings','reports/main/needs_attention.tsv'),'',
     '### Assembly checks','',md_table(display),'',
-    'OK means the listed checks reported no flag. Quality, read and Hi-C checks cover expected outputs, with zero mapped depth flagged separately. Off means disabled, N/A means outside scope and ? means unavailable. Graph covers source representation. Organelle and cohort findings are listed separately.','',
+    'OK means the available checks raised no flag. Off means disabled, N/A means outside scope and ? means unavailable. Read support includes zero-depth records.','',
     link('Assembly checks table','reports/main/review_matrix.tsv'),'')
 # Describe measurements without treating within-cohort variation as failure.
 comparison <- assemblies |> select(Assembly=id,sample_id=sample,haplotype) |>
@@ -1081,8 +1175,10 @@ measures <- comparison |> transmute(Assembly,`Size (Mb)`=round(assembly_bp/1e6,2
     `Depth (×)`=round(metric_values(read_values,'coverage','value'),1),
     `Hi-C retained (%)`=round(metric_values(read_values,'retention_pct','value'),1),
     Named,Split,`Unplaced (Mb)`=round(unplaced/1e6,2))
-section <- c(section,'<details><summary>Compare final assembly measurements</summary>','',
-    md_table(measures),'','Named counts chromosome-labelled sequences. Split counts chromosome names with multiple numbered pieces. Unplaced uses the final name map. Compare measurements within species and read types. No universal quality or chromosome-count cutoff is applied.','','</details>','')
+if(!has_hic_data) measures[['Hi-C retained (%)']] <- NULL
+if(!has_names) measures <- measures |> select(-Named,-Split,-`Unplaced (Mb)`)
+if(nrow(assemblies)>1) section <- c(section,'<details><summary>Compare final assembly measurements</summary>','',
+    md_table(measures),'',if(has_names) 'Named counts chromosome-labelled sequences. Split counts chromosome names with multiple numbered pieces. Unplaced uses the final name map. Compare measurements within species and read types. No universal quality or chromosome-count cutoff is applied.','','</details>','')
 if(nrow(events)) section <- c(section,sprintf('**Resolved joins** · %d cut and verified · %d retained by review.',
     sum(events$status=='Cut applied and verified'),sum(events$status=='Retained by review')),'')
 earlier <- fcs |> filter(stage!='final',fcs_status=='completed')

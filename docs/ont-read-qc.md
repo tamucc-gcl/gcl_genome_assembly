@@ -111,6 +111,23 @@ Python 3 for the optional publication check.
   length and the table includes both depth bounds. Without either size
   the grid shows yield percentages and depth is unavailable.
 
+## Reading assembly QC
+
+A primary assembly is shown on its own. The interactive report only offers
+haplotypes and stages with results. For assemblies without chromosome
+assignments, the main report shows the longest sequences, the remaining
+span and a cumulative length plot covering every sequence.
+
+When any final sequences have zero mean mapped read depth, see
+`reports/main/zero_depth.tsv` for their final and original names and lengths.
+Check these against the final FCS evidence before deciding on any action.
+Internal adaptor intervals are listed separately in the contig contamination
+report. An unassigned GX division provides no evidence for another division.
+
+GenomeScope percentages refer to the multiplicity range beside each value.
+They measure separate fits over different ranges, not a confidence interval.
+Matched shotgun reads supply the k-mers. ONT reads supply mapped depth.
+
 ## Local regression checks
 
 Run `development/ont_qc/test_stats.py` with Python and NumPy. In an empty

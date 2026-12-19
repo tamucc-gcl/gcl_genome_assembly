@@ -22,6 +22,7 @@ process COMPILE_FINAL_QC {
     publishDir "${params.outdir}/qc/assembly", mode: params.publish_dir_mode
     
     input:
+    val primary_samples
     path(assembly_summaries)  // All assembly QC summary TSVs collected
     path(bam_metrics)         // All BAM metrics TSVs collected
     path(pairs_metrics)       // All pairs metrics TSVs collected
@@ -32,7 +33,7 @@ process COMPILE_FINAL_QC {
     //path("final_qc_report.html"), emit: html, optional: true
     //path("qc_inputs"), emit: inputs_dir
     path "assembly_qc_metrics.csv",  emit: metrics
-    path "*.png",                     emit: plots
+    path "*.png",                     emit: plots, optional: true
     
     script:
     """
@@ -79,6 +80,7 @@ EOF
     
     # Run R script to compile all QC data
     Rscript ${compile_qc_script} \\
+        --primary_samples '${primary_samples}' \\
         --assembly_dir qc_inputs/assembly \\
         --bam_dir qc_inputs/bam \\
         --pairs_dir qc_inputs/pairs \\

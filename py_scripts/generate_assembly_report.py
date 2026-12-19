@@ -234,6 +234,7 @@ HTML_TEMPLATE = r"""<!DOCTYPE html>
   .rank-cell { font-weight: 700; }
   .score-cell { font-weight: 600; }
   .tc-good { color: var(--green); } .tc-mid { color: var(--amber); } .tc-bad { color: var(--red); }
+  [hidden] { display: none !important; }
   .hap-btns { display: flex; gap: 4px; }
   .hap-btn { padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border); background: transparent;
              color: var(--muted); cursor: pointer; font-size: 12px; font-weight: 600; transition: all 0.15s; }
@@ -303,7 +304,14 @@ WEIGHT_DEFS.forEach(w => weights[w.id] = w.default);
 
 let curStage = REPORT.stages.includes("__DEFAULT_STAGE__") ? "__DEFAULT_STAGE__" : REPORT.stages[REPORT.stages.length - 1];
 let curSample = null;
-let curHap = "hap2";
+let curHap = null;
+const hapLabel = (id, hp) => hp === "hap1" && REPORT.primary_samples.includes(id) ? "Primary" : hp;
+const hasContacts = Object.values(REPORT.stage_data).some(sd =>
+  Object.values(sd.assemblies).some(a => [a.hap1,a.hap2].some(h => h.tc_ratio !== undefined)));
+if (!hasContacts) {
+  WEIGHT_DEFS.splice(WEIGHT_DEFS.findIndex(w => w.id === "tc"), 1);
+  delete PRESETS["Scaffolding-first"];
+}
 let weightsOpen = false;
 
 function $(id) { return document.getElementById(id); }
@@ -464,9 +472,15 @@ function renderAll() {
   if (!sd) { $("comparison-table").innerHTML = "<p>No data for this stage.</p>"; $("detail-card").innerHTML = ""; return; }
 
   const ranking = rankAssemblies(sd);
-  if (!curSample && ranking.length > 0) curSample = ranking[0].sample_id;
+  if (!sd.assemblies[curSample] && ranking.length) curSample = ranking[0].sample_id;
+  const compare = ranking.length > 1;
+  document.querySelector(".controls").hidden = REPORT.stages.length < 2;
+  document.querySelector(".subtitle").textContent = compare
+    ? "Assembly comparison by annotation suitability" : "Assembly quality · " + curStage;
+  document.querySelector(".weights-panel").hidden = !compare;
+  $("comparison-table").hidden = !compare;
 
-  renderTable(sd, ranking);
+  if (compare) renderTable(sd, ranking);
   renderDetail(sd, ranking);
 }
 
@@ -479,7 +493,7 @@ function renderTable(sd, ranking) {
   let html = `<div class="metric-section-title">Assembly Ranking — ${curStage}</div>`;
   html += `<table><thead><tr><th>Rank</th><th>Sample</th><th>Score</th><th>N50 (Mb)</th><th>Contigs</th><th>BUSCO %</th><th>QV</th>`;
   if (hasTc) html += `<th>T/C Ratio</th>`;
-  html += `<th>Best Hap</th></tr></thead><tbody>`;
+  html += `<th>Displayed assembly</th></tr></thead><tbody>`;
 
   ranking.forEach((r, i) => {
     const a = sd.assemblies[r.sample_id];
@@ -499,7 +513,7 @@ function renderTable(sd, ranking) {
     html += `<td>${h.busco_pct !== undefined ? h.busco_pct.toFixed(1) + "%" : "-"}</td>`;
     html += `<td>${h.qv !== undefined ? h.qv.toFixed(1) : "-"}</td>`;
     if (hasTc) html += `<td class="${tcClass}">${tcVal !== undefined ? tcVal.toFixed(3) : "-"}</td>`;
-    html += `<td>${r.best_hap}</td>`;
+    html += `<td>${hapLabel(r.sample_id,r.best_hap)}</td>`;
     html += `</tr>`;
   });
 
@@ -512,13 +526,11 @@ function selectHap(h) { curHap = h; renderAll(); }
 
 function metricBar(label, value, min, max, color, unit, invert) {
   if (value === undefined || value === null) return "";
-  let pct = invert
-    ? Math.max(0, Math.min(100, (max - value) / (max - min) * 100))
-    : Math.max(0, Math.min(100, (value - min) / (max - min) * 100));
   const dv = Math.abs(value) >= 1000 ? value.toFixed(0) : (Math.abs(value) >= 100 ? value.toFixed(1) : value.toFixed(2));
+  const unitScale = unit === "%" && !invert;
   return `<div class="metric-row">
     <div class="metric-label"><span>${label}</span><span class="metric-value">${dv}${unit}</span></div>
-    <div class="bar-bg"><div class="bar-fill" style="width:${pct}%;background:${color}"></div></div>
+    ${unitScale ? '<div class="bar-bg"><div class="bar-fill" style="width:'+Math.min(100,Math.max(0,value))+'%;background:'+color+'"></div></div>' : ''}
   </div>`;
 }
 
@@ -530,17 +542,20 @@ function renderDetail(sd, ranking) {
   const rank = ri >= 0 ? ri + 1 : "?";
   const color = RANK_COLORS[Math.min(ri, RANK_COLORS.length - 1)];
   const label = ri === 0 ? "\u2605 " + RANK_LABELS[0] : RANK_LABELS[Math.min(ri, RANK_LABELS.length - 1)];
+  const available = ["hap1","hap2"].filter(hp => Object.keys(a[hp]).length);
+  if (!available.includes(curHap)) curHap = available[0];
   const h = a[curHap] || {};
   const both = a.both || {};
 
   let html = `<div class="card selected" style="--sel-color:${color};border-color:${color}40">`;
 
   html += `<div class="sample-header"><div>`;
-  html += `<span class="badge" style="background:${color}30;color:${color}">${label}</span>`;
+  if (ranking.length > 1) html += `<span class="badge" style="background:${color}30;color:${color}">${label}</span>`;
   html += `<div class="sample-name">${curSample}</div></div>`;
   html += `<div class="hap-btns">`;
-  ["hap1","hap2"].forEach(hp => {
-    html += `<button class="hap-btn${curHap===hp?" active":""}" style="--sel-color:${color}" onclick="selectHap('${hp}')">${hp}</button>`;
+  if (available.length === 1) html += `<strong>${hapLabel(curSample,curHap)}</strong>`;
+  else available.forEach(hp => {
+    html += `<button class="hap-btn${curHap===hp?" active":""}" style="--sel-color:${color}" onclick="selectHap('${hp}')">${hapLabel(curSample,hp)}</button>`;
   });
   html += `</div></div>`;
 
@@ -556,15 +571,15 @@ function renderDetail(sd, ranking) {
   html += metricBar("QV (Merqury)", h.qv, 55, 65, color, "", false);
   if (h.busco_c !== undefined && h.busco_total) {
     const bp = (h.busco_c / h.busco_total * 100);
-    html += metricBar(`BUSCO complete (${bp.toFixed(1)}%)`, h.busco_c, 3100, 3450, color, "/" + h.busco_total.toFixed(0), false);
+    html += metricBar(`BUSCO complete (${h.busco_c}/${h.busco_total})`, bp, 0, 100, color, "%", false);
   }
   html += metricBar("BUSCO missing (fewer = better)", h.busco_m, 150, 350, color, "", true);
   html += metricBar("K-mer completeness", h.kcomp, 70, 82, color, "%", false);
   html += metricBar("Coverage", h.coverage, 15, 45, color, "x", false);
   html += `</div></div>`;
 
-  if (h.tc_ratio !== undefined || both.kcomp !== undefined) {
-    html += `<div style="margin-top:16px"><div class="metric-section-title">Scaffolding & Combined</div>`;
+  if (h.tc_ratio !== undefined || h.retention_pct !== undefined || both.kcomp !== undefined) {
+    html += `<div style="margin-top:16px"><div class="metric-section-title">Additional measurements</div>`;
     html += `<div class="metrics-grid"><div>`;
     html += metricBar("Trans/Cis ratio (lower = better)", h.tc_ratio, 0.2, 1.8, color, "", true);
     html += metricBar("Hi-C retention", h.retention_pct, 25, 40, color, "%", false);
@@ -598,6 +613,7 @@ def main():
     parser.add_argument("--output", required=True, help="Output HTML file")
     parser.add_argument("--report-stage", default="final",
                         help="Default stage to display (default: final)")
+    parser.add_argument("--primary-samples", default=None, help="Comma-separated primary sample IDs")
     args = parser.parse_args()
 
     data = parse_metrics(args.input)
@@ -614,6 +630,12 @@ def main():
           file=sys.stderr)
 
     report = build_report_data(data, stages)
+    # Nextflow supplies the declared assembly mode, independent of missing metrics.
+    if args.primary_samples is None:
+        report["primary_samples"] = [sid for sid, records in data.items()
+                                     if not any(rec["hap2"] for rec in records.values())]
+    else:
+        report["primary_samples"] = [x for x in args.primary_samples.split(",") if x]
 
     report_json = json.dumps(report, indent=None, separators=(",", ":"))
     html = HTML_TEMPLATE.replace("__REPORT_JSON__", report_json)

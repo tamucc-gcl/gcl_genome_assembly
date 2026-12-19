@@ -1,8 +1,8 @@
 # Shared presentation categories. No inference or alignment changes are made here.
-fcs_keys <- c('primary','repeat_expected','low_expected','repeat_other','inconclusive','taxonomy_flag','unreported')
-fcs_labels <- c('Primary division','Repeat; expected division reported','Low GX coverage; expected division reported','Repeat / low GX coverage; other division reported','Other inconclusive results','Taxonomy contaminant / chimeric','Not reported')
-fcs_colors <- setNames(c('#38734B','#237D94','#A0CDDA','#E5A644','#A8A9AB','#C54C54','#EEEEEE'),fcs_keys)
-fcs_theme <- theme_minimal(base_size=11)+theme(panel.grid.minor=element_blank(),legend.position='bottom',legend.title=element_blank(),plot.caption=element_text(hjust=0,size=9),strip.text=element_text(face='bold'),panel.spacing.x=grid::unit(1,'cm'),plot.margin=margin(12,18,12,12))
+fcs_keys <- c('primary','repeat_expected','low_expected','repeat_unassigned','repeat_other','inconclusive','taxonomy_flag','unreported')
+fcs_labels <- c('Primary division','Repeat in expected division','Low GX coverage in expected division','Repeat / low GX coverage without a division','Repeat / low GX coverage in another division','Other inconclusive results','Taxonomy contaminant / chimeric','Not reported')
+fcs_colors <- setNames(c('#38734B','#237D94','#A0CDDA','#8997A4','#E5A644','#A8A9AB','#C54C54','#EEEEEE'),fcs_keys)
+fcs_theme <- theme_minimal(base_size=11)+theme(panel.grid.minor=element_blank(),plot.caption.position='plot',legend.position='bottom',legend.title=element_blank(),plot.caption=element_text(hjust=0,size=9),strip.text=element_text(face='bold'),panel.spacing.x=grid::unit(1,'cm'),plot.margin=margin(12,18,12,12))
 fcs_fill <- function() scale_fill_manual(values=fcs_colors,breaks=fcs_keys,labels=fcs_labels,drop=FALSE)
 fcs_legend <- function() guides(fill=guide_legend(ncol=2,byrow=TRUE))
 
@@ -52,8 +52,8 @@ fcs_pies <- function(d,prefix) {
     scale_x_continuous(limits=xrange,breaks=scales::breaks_pretty(n=6))+
     scale_y_continuous(limits=yrange,breaks=trans$transform(ticks),labels=scales::label_number()(ticks))+
     coord_fixed(ratio=dx/dy)+labs(title='GC and read coverage: FCS evidence composition',x='GC (%)',y='Mean read depth',
-    caption='One pie per complete record; pie area scales with record length. Wedges show base-pair proportions in the shared FCS evidence categories.\nSmall neutral centre marks keep tiny records visible. Expected division is the GX asserted division.\nRepeat / low GX coverage remain inconclusive; GX coverage is separate from read depth.')+fcs_theme
-  height<-max(7,ceiling(length(assemblies)/2)*3.3+3)
+    caption='Pie area scales with record length. Wedges show shares of bases. Dots mark small records.\nRepeat and low GX coverage remain inconclusive. Read depth comes from mapped reads.')+fcs_theme
+  height<-if(length(assemblies)==1) 9 else max(7,ceiling(length(assemblies)/2)*3.3+3)
   ggsave(paste0(prefix,'.png'),p,width=13,height=height,dpi=160,bg='white',limitsize=FALSE)
   ggsave(paste0(prefix,'.pdf'),p,width=13,height=height,bg='white',limitsize=FALSE)
 }
@@ -65,14 +65,14 @@ fcs_composition <- function(d,file,detail=FALSE) {
     d$label<-sprintf('%s | %.2f Mb',d$sequence,d$length_bp/1e6)
     totals<-data.frame(label=d$label,denominator=d$length_bp)
     if(!nrow(d)){p<-ggplot()+annotate('text',x=0,y=0,label='No mixed records in this assembly')+theme_void();ggsave(paste0(file,'.png'),p,width=10,height=3,bg='white');return(invisible(NULL))}
-    data<-do.call(rbind,lapply(seq_len(nrow(d)),function(i)data.frame(label=d$label[i],stage=d$coordinate_stage[i],category=fcs_keys,pct=100*as.numeric(d[i,categories])/d$length_bp[i])))
+    data<-do.call(rbind,lapply(seq_len(nrow(d)),function(i)data.frame(label=d$label[i],stage=d$coordinate_stage[i],category=fcs_keys,bp=as.numeric(d[i,categories]),total=d$length_bp[i],pct=100*as.numeric(d[i,categories])/d$length_bp[i])))
     data$label<-factor(data$label,levels=rev(d$label))
     subtitle<-sprintf('Showing %d of %d mixed records; limit 30, longest first',nrow(d),alln)
     height<-max(5,nrow(d)*.25+3)
   } else {
     mixed<-d[d$is_mixed==1,]
     groups<-unique(d[c('cohort_assembly','coordinate_stage')])
-    data<-do.call(rbind,lapply(seq_len(nrow(groups)),function(i){g<-groups[i,];z<-mixed[mixed$cohort_assembly==g$cohort_assembly&mixed$coordinate_stage==g$coordinate_stage,];denom<-sum(z$length_bp);data.frame(label=g$cohort_assembly,stage=g$coordinate_stage,category=fcs_keys,pct=if(denom>0)100*colSums(z[categories])/denom else rep(0,length(fcs_keys)))}))
+    data<-do.call(rbind,lapply(seq_len(nrow(groups)),function(i){g<-groups[i,];z<-mixed[mixed$cohort_assembly==g$cohort_assembly&mixed$coordinate_stage==g$coordinate_stage,];denom<-sum(z$length_bp);data.frame(label=g$cohort_assembly,stage=g$coordinate_stage,category=fcs_keys,bp=colSums(z[categories]),total=denom,pct=if(denom>0)100*colSums(z[categories])/denom else rep(0,length(fcs_keys)))}))
     data$label<-factor(data$label,levels=rev(sort(unique(data$label))))
     subtitle<-'One row per assembly; bars partition mixed-record base pairs. Empty bars indicate no mixed records.'
     height<-max(6,length(unique(data$label))*.35+4)
@@ -82,7 +82,12 @@ fcs_composition <- function(d,file,detail=FALSE) {
   p<-ggplot(data,aes(label,pct,fill=category))+geom_col(width=.7)+coord_flip()+fcs_fill()+fcs_legend()+
     facet_grid(.~stage)+scale_y_continuous(limits=c(0,100),breaks=seq(0,100,25),labels=function(x)paste0(x,'%'),expand=expansion(mult=c(0,.02)))+
     labs(title=if(detail)'FCS evidence inside mixed records' else 'FCS evidence composition across assemblies',subtitle=subtitle,x=NULL,y=if(detail)'Base pairs (% of each complete record)' else 'Base pairs (% of mixed-record span)',caption='Expected-division repeat / low GX coverage remain inconclusive. Taxonomy flags are not cleaning recommendations.\nThe complete evidence table retains all records; display limits do not filter biological evidence.')+fcs_theme
-  if(!detail) p<-p+geom_text(aes(group=interaction(label,category),label=ifelse(pct>=3,sprintf('%.1f%%',pct),''),color=category=='repeat_expected'),position=position_stack(vjust=.5),size=3)+scale_color_manual(values=c('FALSE'='#172A38','TRUE'='white'),guide='none')
+  data$text <- ifelse(data$pct>=3,sprintf('%.1f%%',data$pct),'')
+  near_all <- data$pct>=99.95 & data$total>data$bp
+  if(any(near_all)) data$text[near_all] <- paste0('>99.9%  ·  ',scales::comma(data$total[near_all]-data$bp[near_all],accuracy=1),' bp remaining')
+  # Each category stays in the stack even when it is too narrow for a label.
+  p<-p+geom_text(data=data,aes(group=category,label=text,color=category %in% c('primary','repeat_expected','taxonomy_flag')),
+    position=position_stack(vjust=.5),size=3)+scale_color_manual(values=c('FALSE'='#172A38','TRUE'='white'),guide='none')
   ggsave(paste0(file,'.png'),p,width=14,height=height,dpi=150,bg='white',limitsize=FALSE)
   ggsave(paste0(file,'.pdf'),p,width=14,height=height,bg='white',limitsize=FALSE)
 }

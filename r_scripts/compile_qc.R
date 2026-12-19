@@ -35,7 +35,9 @@ parser$add_argument("--pairs_dir", required = TRUE,
 parser$add_argument("--output_dir", required = TRUE,
                     help = "Output directory for compiled report")
 
+parser$add_argument("--primary_samples", default = "", help = "Comma-separated primary assembly samples")
 args <- parser$parse_args()
+primary_samples <- strsplit(args$primary_samples, ",", fixed=TRUE)[[1]]
 
 # =============================================================================
 # Helper functions
@@ -276,6 +278,7 @@ if (!is.null(pairs_metrics)) {
 
 # --- 6. Combine and write ---
 full_qc_data <- bind_rows(fixed_assembly, fixed_bam, fixed_pairs) %>%
+  mutate(metric = if_else(metric == "total_hifi_kmer", "total_read_kmer", metric)) %>%
   arrange(stage, sample_id)
 
 # A collision means different checkpoints were assigned to the same stage.
@@ -290,15 +293,29 @@ write_csv(full_qc_data,
           file.path(args$output_dir, 'assembly_qc_metrics.csv'))
 
 #### Summary Plots ####
+# A one-sample, one-stage run is summarized in the measurement table and HTML.
+if (n_distinct(full_qc_data$sample_id) == 1 && n_distinct(full_qc_data$stage) == 1) {
+  message("No between-sample or between-stage comparisons")
+  quit(save="no", status=0)
+}
+plot_values <- function(data, combined=FALSE) {
+  keys <- if (combined) c("hap1","hap2","both") else c("hap1","hap2")
+  data %>% pivot_longer(cols=all_of(keys)) %>%
+    filter(is.finite(value)) %>%
+    mutate(name=case_when(name=="hap1" & sample_id %in% primary_samples ~ "Primary",
+                          name=="both" ~ "Combined", TRUE ~ name))
+}
+if (any(full_qc_data$metric == 'trans_to_cis' &
+        (is.finite(full_qc_data$hap1) | is.finite(full_qc_data$hap2)))) {
 trans_cis_plot <- full_qc_data %>%
   filter(metric %in% c('trans_to_cis')) %>%
-  pivot_longer(cols = c(hap1, hap2)) %>%
+  plot_values() %>%
   ggplot(aes(x = stage, y = value,
              colour = sample_id,
              shape = name)) +
   geom_line(aes(group = interaction(sample_id, name))) +
   geom_point() +
-  labs(shape = 'Haplotype',
+  labs(shape = 'Assembly',
        colour = 'Sample',
        y = 'HiC trans:cis ratio',
        x = 'Assembly Stage') +
@@ -320,9 +337,11 @@ ggsave(file.path(args$output_dir,
        width = trans_cis_dims$width, 
        height = trans_cis_dims$height)
 
+}
+
 contigs_plot <- full_qc_data %>%
   filter(str_detect(metric, '# contigs')) %>%
-  pivot_longer(cols = c(hap1, hap2)) %>%
+  plot_values() %>%
   mutate(contig_size = str_extract(metric, '[0-9]+') %>% as.numeric() %>% replace_na(0),
          metric = str_replace(metric, '[0-9]+', scales::comma(contig_size)),
          metric = fct_reorder(metric, contig_size)) %>%
@@ -335,7 +354,7 @@ contigs_plot <- full_qc_data %>%
   facet_wrap(~metric,
              scales = 'free_y',
              ncol = 2) +
-  labs(shape = 'Haplotype',
+  labs(shape = 'Assembly',
        colour = 'Sample',
        y = 'Number of Contigs',
        x = 'Assembly Stage') +
@@ -360,7 +379,7 @@ ggsave(file.path(args$output_dir,
 
 size_plot <- full_qc_data %>%
   filter(str_detect(metric, 'Total length')) %>%
-  pivot_longer(cols = c(hap1, hap2)) %>%
+  plot_values() %>%
   mutate(contig_size = str_extract(metric, '[0-9]+') %>% as.numeric() %>% replace_na(0),
          metric = str_replace(metric, '[0-9]+', scales::comma(contig_size)),
          metric = fct_reorder(metric, contig_size)) %>%
@@ -373,7 +392,7 @@ size_plot <- full_qc_data %>%
   facet_wrap(~metric,
              scales = 'free_y',
              ncol = 2) +
-  labs(shape = 'Haplotype',
+  labs(shape = 'Assembly',
        colour = 'Sample',
        y = 'Assembly Size (bp)',
        x = 'Assembly Stage') +
@@ -398,7 +417,7 @@ ggsave(file.path(args$output_dir,
 
 misc_quast_plots <- full_qc_data %>%
   filter(str_detect(metric, 'Largest contig|GC|N[0-9]0|L[0-9]0|auN|s per 100')) %>% 
-  pivot_longer(cols = c(hap1, hap2)) %>%
+  plot_values() %>%
   mutate(contig_size = str_extract(metric, '[0-9]+') %>% as.numeric() %>% replace_na(0),
          metric = str_replace(metric, '[0-9]+', scales::comma(contig_size)),
          metric = fct_reorder(metric, contig_size)) %>%
@@ -411,7 +430,7 @@ misc_quast_plots <- full_qc_data %>%
   facet_wrap(~metric,
              scales = 'free_y',
              ncol = 2) +
-  labs(shape = 'Haplotype',
+  labs(shape = 'Assembly',
        colour = 'Sample',
        y = 'value',
        x = 'Assembly Stage') +
@@ -436,7 +455,7 @@ ggsave(file.path(args$output_dir,
 
 busco_plot <- full_qc_data %>%
   filter(analysis == 'busco') %>%
-  pivot_longer(cols = c(hap1, hap2)) %>%
+  plot_values() %>%
   mutate(value = value / value[metric == 'total_busco'],
          .by = c(sample_id, stage, name)) %>%
   filter(metric != 'total_busco') %>%
@@ -454,7 +473,7 @@ busco_plot <- full_qc_data %>%
   facet_wrap(~metric,
              scales = 'free_y',
              ncol = 2) +
-  labs(shape = 'Haplotype',
+  labs(shape = 'Assembly',
        colour = 'Sample',
        y = 'BUSCO Gene %',
        x = 'Assembly Stage') +
@@ -477,9 +496,10 @@ ggsave(file.path(args$output_dir,
        width = busco_dims$width, 
        height = busco_dims$height)
 
+if (any(full_qc_data$metric %in% c('qv','kmer_completeness'))) {
 kmer_plot <- full_qc_data %>%
   filter(str_detect(metric, 'qv|kmer_completeness')) %>%
-  pivot_longer(cols = c(hap1, hap2, both)) %>%
+  plot_values(combined=TRUE) %>%
   ggplot(aes(x = stage, y = value,
              colour = sample_id,
              shape = name)) +
@@ -489,7 +509,7 @@ kmer_plot <- full_qc_data %>%
   facet_wrap(~metric,
              scales = 'free_y',
              ncol = 2) +
-  labs(shape = 'Haplotype',
+  labs(shape = 'Assembly',
        colour = 'Sample',
        y = 'value',
        x = 'Assembly Stage') +
@@ -505,16 +525,11 @@ kmer_plot <- full_qc_data %>%
         legend.key = element_blank(),
         strip.background = element_blank())
 
-kmer_available <- nrow(kmer_plot$data) > 0
-if (!kmer_available) {
-  kmer_plot <- ggplot() + theme_void() +
-    annotate("text", x = 0, y = 0, label = "K-mer QC unavailable\nRequires HiFi or matched shotgun reads")
+if (nrow(kmer_plot$data)) {
+  kmer_dims <- plot_dims(kmer_plot)
+  ggsave(file.path(args$output_dir, 'kmer.png'), plot = kmer_plot,
+         width = kmer_dims$width, height = kmer_dims$height)
 }
-kmer_dims <- if (kmer_available) plot_dims(kmer_plot) else list(width = 7, height = 4)
-ggsave(file.path(args$output_dir,
-                 'kmer.png'),
-       plot = kmer_plot, 
-       width = kmer_dims$width, 
-       height = kmer_dims$height)
+}
 
 message("\n=== QC Compilation Complete ===")

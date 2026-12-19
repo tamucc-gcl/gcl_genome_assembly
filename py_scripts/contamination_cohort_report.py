@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Present FCS screening and optional exhaustive BlobTools evidence from this run."""
 import argparse
+import re
 from collections import Counter
 import csv
 import json
@@ -70,8 +71,7 @@ def build(spec, out):
         f"Assembly stage: **{spec['stage']}**. FCS: **{'run' if spec['fcs_enabled'] else 'not run'}**. "
         f"Optional BlobTools searches: **{'run' if spec['blobtools_enabled'] else 'not run'}**.", '']
     if final:
-        lines += ['**Final assembly audit:** adaptor and GX screening use the exact finalized FASTA after gap filling, '
-                  'telomere extension and final naming/reorientation. No sequence is edited by this audit. '
+        lines += ['**Final assembly audit:** adaptor and GX screening use the exact finalized FASTA after final naming. No sequence is edited by this audit. '
                   'Any new cleaning recommendation must be resolved through tracked cleanup and re-screening; '
                   'a successful task exit does not mean the assembly has no findings.', '']
     else:
@@ -86,7 +86,7 @@ def build(spec, out):
               '|---|---:|---:|---:|---|---|']
     for name in expected:
         row = dict(assembly=name,stage=spec['stage'],fcs_status='not run',adaptor_status='not run',
-            adaptor_actions='',fcs_actions='',fcs_review_actions='',audit_status='not run',
+            adaptor_actions='',internal_adaptor_intervals='',fcs_actions='',fcs_review_actions='',audit_status='not run',
             blobtools_status='not run',whole_contig_candidates='',priority_intervals='',evidence_intervals='',
             source_bp='',protein_searched_bp='',megablast_searched_bp='',sensitive_blastn_status='not run')
         links = []
@@ -106,7 +106,12 @@ def build(spec, out):
         if name in adapters:
             current = adaptor_rows(adapters[name]['report'])
             count = sum(x.get('action') in ('ACTION_TRIM','ACTION_EXCLUDE') for x in current)
-            row.update(adaptor_status='completed',adaptor_actions=count)
+            internal = 0
+            for action in current:
+                if action['action'] == 'ACTION_TRIM':
+                    spans = re.findall(r'(\d+)\.\.(\d+)', action['range'])
+                    internal += sum(1 < int(a) <= int(b) < int(action['length']) for a,b in spans)
+            row.update(adaptor_status='completed',adaptor_actions=count,internal_adaptor_intervals=internal)
             if final and count:
                 row['audit_status']='REVIEW / CLEANUP REQUIRED'
             elif final and not count and row['audit_status']=='No actionable GX findings':
@@ -140,6 +145,18 @@ def build(spec, out):
                 source_bp=data.get('source_bp',sum(int(x['length_bp']) for x in current_sequences)),
                 protein_searched_bp=data['protein_searched_bp'],megablast_searched_bp=data['megablast_searched_bp'],
                 sensitive_blastn_status=data['nucleotide_status'])
+    if not final and any(x.get('internal_adaptor_intervals') for x in summary):
+        lines += ['', '### Internal adaptor intervals', '',
+                  'An internal trim can split one assembly record into two. Coordinates refer to the original adaptor input. '
+                  'A database match label alone does not establish the source of the sequence.', '',
+                  '| Assembly | Record | Interval (bp) | Match |', '|---|---|---|---|']
+        for x in adapter_actions:
+            if x['action'] != 'ACTION_TRIM':
+                continue
+            for a,b in re.findall(r'(\d+)\.\.(\d+)', x['range']):
+                if 1 < int(a) <= int(b) < int(x['length']):
+                    label = x['name'].replace('|', '&#124;')
+                    lines.append(f"| {x['assembly']} | {x['accession']} | {a}–{b} | {label} |")
     if fcs_sequences and all(x.get('taxonomy') for x in fcs.values()):
         from fcs_category_evidence import enrich
         enrich(fcs_sequences,fcs,detail,spec['stage'])
@@ -150,7 +167,7 @@ def build(spec, out):
             'base-pair fractions in the same categories as the composition charts. GC and read depth refer to '
             'the complete record. Expected division comes from the GX asserted-division metadata. Repeat, '
             'low GX coverage and other inconclusive FCS results remain inconclusive. These figures are '
-            'coloured by FCS-GX evidence, without new contamination thresholds. '
+            'coloured by FCS-GX evidence. A missing division, including GX value `none`, is distinct from another named division. '
             'All contigs are included where GC and read depth are measurable; zero-depth contigs are included. '
             'Panel labels count observations omitted for missing measurements. '
             '[PDF](report/cohort_gc_coverage.pdf) · [Plot scope](report/cohort_gc_coverage_scope.tsv) · '

@@ -42,6 +42,7 @@ workflow MAIN_REPORTING {
     dotplots
     ribbons
     contacts
+    final_mapping
     organelle_maps
     organelle_stats
     annotations
@@ -116,6 +117,8 @@ workflow MAIN_REPORTING {
         relationships_enabled:params.pangenome_popstruct,psmc_enabled:params.run_psmc] }
     MAIN_REPORT(eligibility,expected,name_maps.map { m,p -> p }.toList(),
         paintings.flatMap { m,ref,tsv,json -> [tsv,json] }.toList(),
+        final_mapping.map { m,dir -> tuple(m.id.toString(), dir.resolve('coverage.txt')) }
+            .toList().map { rows -> rows.sort { it[0] }; tuple(rows.collect { it[0] }, rows.collect { it[1] }) },
         qc_metrics.ifEmpty(fallback),decisions,verifications,registry,context,versions,
         file("${projectDir}/r_scripts/generate_main_report.R",checkIfExists:true))
     emit:

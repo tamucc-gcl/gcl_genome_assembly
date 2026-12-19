@@ -31,12 +31,15 @@ process ASSEMBLY_REPORT {
     path(metrics_csv)
     path(assembly_report_script)
 
+    val primary_samples
+
     output:
     path("assembly_qc_report.html"), emit: report_html
 
     script:
     """
     python3 ${assembly_report_script} \\
+        --primary-samples '${primary_samples}' \\
         --input ${metrics_csv} \\
         --output assembly_qc_report.html \\
         --report-stage "${params.report_stage ?: 'final'}"

@@ -33,7 +33,7 @@ def parse_model(folder):
     for name, key, unit in [("Genome Haploid Length", "haploid_bp", "bp"),
                             ("Genome Repeat Length", "repeat_bp", "bp"),
                             ("Heterozygous (ab)", "heterozygosity_pct", "%"),
-                            ("Model Fit", "fit_pct", "%"), ("Read Error Rate", "error_pct", "%")]:
+                            ("Read Error Rate", "error_pct", "%")]:
         pair = re.findall(r"[\d,.]+\s*" + unit, next(
             (x for x in text.splitlines() if x.strip().startswith(name)), ""))
         if len(pair) == 2:
@@ -43,6 +43,19 @@ def parse_model(folder):
     if not result.get("haploid_bp", [0])[0]:
         return result, "Haploid length unavailable. Inspect the GenomeScope summary"
     return result, "GenomeScope fit reported"
+
+
+def modelled_kmers(folder):
+    """Each GenomeScope percentage has its own k-mer multiplicity range."""
+    if not folder:
+        return {}
+    source = folder if folder.is_file() else folder / "summary.txt"
+    if not source.is_file():
+        return {}
+    return {label: {"percent":float(value), "range":bounds}
+            for label,value,bounds in re.findall(
+                r"Percent Kmers Modeled \(([^)]+)\)\s*=\s*([\d.]+)%[ \t]*(\[[^\]\n]+\])?",
+                source.read_text())}
 
 
 def boundaries(a, model):
@@ -159,6 +172,8 @@ def browser_report(out, info, model, rows, sources, depth, fastp):
         for field,(left,right) in model.items():
             detail += cells(field.replace("_"," ").replace("pct","%").capitalize(),f"{left:,}",f"{right:,}")
         detail += "</table>"
+    for label, data in info.get("modelled_kmers", {}).items():
+        detail += f"<p>{escape(label)} modelled {data['percent']:g}% · multiplicity {escape(data['range'])}</p>"
     header_rows = "".join(cells(r["sample_id"],r["flow_cell_id"],r["basecall_model_version_id"],
                                 f"{int(r['reads']):,}",f"{int(r['bases'])/1e9:.3f}") for r in sources[:50])
     grid = ("Nominal depth uses total bases divided by the upper haploid size estimate or supplied size. "
@@ -215,7 +230,8 @@ def report(a):
     for r in rows:
         if r["min_read_q"] == 0 or r["min_bp"] == 0:
             info[f"bases_min_{r['min_bp']}bp_Q{r['min_read_q']}"] = r["bases"]
-    report_json = dict(info=info, genomescope=model, scan=scan)
+    fits = modelled_kmers(a.model) if model else {}
+    report_json = dict(info=info, genomescope=model, modelled_kmers=fits, scan=scan)
     depth = f"{stats['bases']/hi:.1f}–{stats['bases']/lo:.1f}×" if hi and hi!=lo else (
         f"{stats['bases']/hi:.1f}×" if hi else "Unavailable")
     lines = [f"# {name} · Oxford Nanopore reads", "",
@@ -264,12 +280,14 @@ def report(a):
                   f"{status}. [Model results](../../../../est_genome_size/{source})", ""]
         for key, (left,right) in model.items():
             lines.append(f"- {key.replace('_',' ').replace('pct','%').capitalize()} — {left:,} to {right:,}")
+        for label, data in fits.items():
+            lines.append(f"- {label} modelled — {data['percent']:g}% at multiplicity {data['range']}")
         if not model:
             lines += ["", "**Check the fit log before making coverage decisions.**"]
     table(out/"summary.tsv", [info])
     subprocess.run(["Rscript", "--vanilla", str(a.plot_script), str(out)], check=True)
     lines.extend(["", "[Read profiles (PDF)](reads.pdf) · [Threshold grid (PDF)](thresholds.pdf)"])
-    browser_report(out, info, model, rows, sources, depth, report_json.get("fastp"))
+    browser_report(out, dict(info, modelled_kmers=fits), model, rows, sources, depth, report_json.get("fastp"))
     (out/"report.json").write_text(json.dumps(report_json, indent=2)+"\n")
     (out/"read_qc.md").write_text("\n".join(lines)+"\n", encoding="utf8")
 

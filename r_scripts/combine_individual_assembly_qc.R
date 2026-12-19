@@ -112,7 +112,7 @@ if (file.exists(file.path(input_dir, 'merqury', 'UNAVAILABLE'))) {
                 values_from = value)
 
   completeness_out <- read_tsv(file.path(input_dir, 'merqury', str_c(sample_id, 'completeness.stats', sep = '.')),
-                           col_names = c('assembly_id', 'kmer_set', 'kmer_found', 'total_hifi_kmer', 'kmer_completeness'),
+                           col_names = c('assembly_id', 'kmer_set', 'kmer_found', 'total_read_kmer', 'kmer_completeness'),
                            show_col_types = FALSE) %>%
     mutate(haplotype = norm_hap(assembly_id),
            .before = everything(),

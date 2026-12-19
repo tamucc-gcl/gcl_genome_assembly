@@ -16,7 +16,7 @@ for(i in seq_along(assemblies)) {
   if(nrow(z)) {
     den<-sum(z$span_bp);value<-vapply(fields,function(k)if(any(is.na(z[[k]])))NA_real_ else 100*sum(z[[k]])/den,numeric(1))
     q<-data.frame(metric=factor(labels,levels=rev(labels)),pct=value)
-    p<-ggplot(q,aes(metric,pct))+geom_col(fill='#237D94',width=.6,na.rm=TRUE)+geom_text(aes(label=sprintf('%.1f%%',pct)),hjust=-.1,na.rm=TRUE)+coord_flip()+scale_y_continuous(limits=c(0,100))+labs(title=paste(a,'— GX alignment and masking'),x=NULL,y='Percent of reported GX segment span in mixed records',caption='Independent measurements: masking tracks may overlap and must not be summed. Missing measurements remain unavailable.\nGX coverage is separate from read depth; GX masking is not a separate repeat annotation.')+fcs_theme
+    p<-ggplot(q,aes(metric,pct))+geom_col(fill='#237D94',width=.6,na.rm=TRUE)+geom_text(aes(label=sprintf('%.1f%%',pct)),hjust=-.1,na.rm=TRUE)+coord_flip()+scale_y_continuous(limits=c(0,100))+labs(title=paste(a,'· GX alignment and masking'),x=NULL,y='Percent of reported GX segment span in mixed records',caption='Independent measurements: masking tracks may overlap and must not be summed. Missing measurements remain unavailable.\nGX coverage is separate from read depth; GX masking is not a separate repeat annotation.')+fcs_theme
   } else p<-ggplot()+annotate('text',x=0,y=0,label='No mixed-record alignment / masking measurements available')+theme_void()
   ggsave(paste0(prefix,'_diagnostics.png'),p,width=12,height=5,dpi=150,bg='white')
   ggsave(paste0(prefix,'_diagnostics.pdf'),p,width=12,height=5,bg='white')

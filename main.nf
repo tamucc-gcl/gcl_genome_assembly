@@ -943,6 +943,7 @@ workflow {
             FINALIZE_ASSEMBLY.out.name_map,REPORT_PAINTINGS.out.blocks,ch_qc_metrics,
             CHIMERA.out.decisions,CHIMERA.out.verifications,PANGENOME.out.report.mix(PANGENOME.out.summary,PANGENOME.out.manifest),
             ch_detailed_report,ch_viz_dotplot,ch_viz_riparian,ch_final_contact_maps,
+            qc_on ? QC_PHASE.out.final_mapping : Channel.empty(),
             ORGANELLE.out.circular_map,ORGANELLE.out.stats,ORGANELLE.out.annotation,ORGANELLE.out.recovery_status,
             ch_qc_plots,ch_teloclip_stats_for_report,ch_qc_report_html,ch_snail_final,
             ch_input.map { meta,reads -> [sample:meta.sample.toString(),hifi:meta.hifi==true,ont:meta.ont==true,ont_qc:meta.ont==true && qc_on && params.run_ont_qc,hic:meta.hic==true,shortread:meta.shortread==true] }.toList(),

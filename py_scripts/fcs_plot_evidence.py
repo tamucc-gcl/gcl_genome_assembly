@@ -30,7 +30,7 @@ def parent_sequence(identifier, lengths, seq_len=None):
 def classification(rows):
     if not rows:
         return 'unassigned'
-    divisions = {x['div'] for x in rows if x.get('div') and x['div'] not in ('n/a','NA')}
+    divisions = {x['div'] for x in rows if x.get('div') and x['div'].strip().lower() not in ('n/a','na','none','-')}
     results = {x['result'] for x in rows}
     confident = all(x.startswith(('primary-div','contaminant')) for x in results)
     if len(divisions) == 1 and confident:
