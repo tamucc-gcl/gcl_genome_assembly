@@ -47,6 +47,7 @@ workflow MAIN_REPORTING {
     organelle_stats
     annotations
     recovery_status
+    plant_reports
     qc_plots
     finishing_stats
     qc_html
@@ -84,6 +85,8 @@ workflow MAIN_REPORTING {
       .mix(ribbons.map { a,b,p -> artifact('ribbon',"${a} / ${b}","pairwise_alignments/${p.name}") })
       .mix(contacts.flatMap { m,stage,files -> (files instanceof List ? files : [files]).collect { p ->
           artifact('contact_map',m.id,"contact_maps/${p.name}") } })
+      .mix(plant_reports.map { id,md,stats -> [type:'plant_organelles',id:id.toString(),
+          path:"organelle/${id}/report.md".toString(),content:stats.text] })
       .mix(organelle_maps.map { m,p -> artifact('organelle',m.sample,"organelle/${p.name}") })
       .mix(organelle_stats.map { m,p -> [type:'organelle_stats',id:m.sample.toString(),path:"organelle/${p.name}".toString(),content:p.text] })
       .mix(annotations.map { m,p -> artifact('organelle_annotation',m.sample,"organelle/${p.name}") })

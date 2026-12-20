@@ -801,7 +801,23 @@ for(type in c('stage_qc','contact_map','telomere_extension')) {
 }
 organelle <- artifacts |> filter(type=='organelle_stats')
 recovery <- artifacts |> filter(type=='organelle_recovery')
-if(nrow(organelle)>0 || nrow(recovery)>0) md <- c(md,'','## Organelle results','')
+plants <- artifacts |> filter(type=='plant_organelles')
+if(nrow(organelle)>0 || nrow(recovery)>0 || nrow(plants)>0) md <- c(md,'','## Organelle results','')
+if(nrow(plants)) {
+    plant_rows <- map2_dfr(plants$content,plants$path,function(text,report_path) {
+        x <- read_tsv(I(text),col_types=cols(.default=col_character()),show_col_types=FALSE)
+        if(nrow(x)!=2 || !setequal(x$organelle,c('mitogenome','plastome'))) stop('Incomplete plant organelle summary')
+        x |> mutate(report=report_path,base=paste0(dirname(report_path),'/',organelle,'/',sample,'_',organelle))
+    })
+    plant_table <- plant_rows |> transmute(Individual=sample,Organelle=organelle,
+        `Length (bp)`=bp,`Supported windows`=if_else(choice=='unresolved','Unresolved',windows),
+        `Closure reads`=closing_reads,CDS,tRNA,rRNA,
+        Files=if_else(choice=='unresolved',link('Review',report),
+            paste(link('FASTA',paste0(base,'.fasta')),link('GenBank',paste0(base,'.gb')),
+                  link('GFF3',paste0(base,'.gff3')),link('Map',paste0(base,'_circular.png')),link('QC',report),sep=' · ')))
+    md <- c(md,'### Plant organelles from ONT reads','',md_table(plant_table),'',
+        'Each selected path has exclusive read support at every tested window. Multiple joins can share a window. Closure reads span the final join. Counts include repeated features.','')
+}
 if(nrow(organelle)>0) {
     org_table <- map_dfr(organelle$content,function(text) read_tsv(I(text),col_types=cols(.default=col_character()),show_col_types=FALSE))
     for(column in c('sample_id','mitogenome_length','circular')) if(!column %in% names(org_table)) org_table[[column]] <- NA_character_
@@ -848,7 +864,7 @@ index <- c('# Evidence and detailed reports','',
     'Only artifacts supplied by this invocation are listed. Coordinate stages and measurement definitions remain with their evidence reports.','')
 themes <- list('Assembly quality'=c('interactive_qc','snail','stage_qc'),
     'Chromosome structure and comparisons'=c('dotplot','ribbon','contact_map','telomere_extension','chimera_registry'),
-    'Organelle assemblies'=c('organelle','organelle_annotation','annotation_counts','annotation_loci','organelle_stats','organelle_recovery'),
+    'Organelle assemblies'=c('organelle','plant_organelles','organelle_annotation','annotation_counts','annotation_loci','organelle_stats','organelle_recovery'),
     'Pangenome'=c('pangenome','pangenome_summary','pangenome_measurements','graph_review_rows','graph_review_audit'),
     'Demographic history'=c('psmc','psmc_summary'),
     'Methods and provenance'=c('provenance'),'Additional reports'=c('assembly_details'))
@@ -908,6 +924,10 @@ if(nrow(registry)>0) {
 }
 if(isTRUE(spec$run$contract_enabled)) {
     qc_enabled <- !is.null(spec$run$qc_mode) && spec$run$qc_mode!='none'
+    if('pmat' %in% names(sample_capabilities)) {
+        for(id in sample_capabilities$sample[which(sample_capabilities$pmat)])
+            check_output('Plant organelle report',id,TRUE,has_artifact('plant_organelles',id))
+    }
     for(i in seq_len(nrow(assemblies))) {
         a <- assemblies[i,];cap <- sample_capabilities |> filter(sample==a$sample)
         has_hifi <- nrow(cap)>0 && isTRUE(cap$hifi[[1]])
@@ -982,6 +1002,12 @@ if(isTRUE(spec$run$graph_enabled)) for(cohort in elig$cohorts) {
         finding('Graph eligibility',species_label(as.character(cohort$taxid)),
             paste('Graph withheld.',paste(str_replace_all(reasons,'_',' '),collapse=', ')),
             link('Check eligibility','reports/main/report_completeness.md'))
+}
+if(nrow(plants)) for(i in seq_len(nrow(plant_rows))) {
+    x <- plant_rows[i,]
+    if(!is.na(x$review) && nzchar(x$review))
+        finding(if(x$choice=='unresolved') 'Organelle recovery' else 'Annotation',
+                paste(x$sample,x$organelle),x$review,link('Review plant organelles',x$report))
 }
 if(nrow(recovery)) for(i in seq_len(nrow(recovery_table))) {
     x <- recovery_table[i,]

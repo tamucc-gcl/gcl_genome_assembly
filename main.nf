@@ -420,16 +420,15 @@ workflow {
 
     /*
     ========================================================================================
-        STEP 3b: Assemble Mitochondrial Genome (MitoHiFi)
-        Runs concurrently with HIFIASM — both consume HiFi reads independently
-        Depends on: BAM_TO_FASTQ + FIND_MITO_REFERENCE
+        STEP 3b: Recover organelles in parallel with nuclear assembly.
+        ONT plants use a separate read partition for validation.
     ========================================================================================
     */
     ORGANELLE(
         ch_reads_all.map { meta, hifi_fastq, hic1, hic2, sr1, sr2 -> tuple(meta, hifi_fastq, sr1, sr2) },
         ch_mito_ref_by_taxid,
         ch_gcode_by_taxid,
-        ch_organelle_by_taxid, capabilities
+        ch_organelle_by_taxid, capabilities, ch_sample_identity, READ_PREPARATION.out.genome_size
     )
     ch_versions = ch_versions.mix(ORGANELLE.out.versions)
 
@@ -945,8 +944,9 @@ workflow {
             ch_detailed_report,ch_viz_dotplot,ch_viz_riparian,ch_final_contact_maps,
             qc_on ? QC_PHASE.out.final_mapping : Channel.empty(),
             ORGANELLE.out.circular_map,ORGANELLE.out.stats,ORGANELLE.out.annotation,ORGANELLE.out.recovery_status,
+            ORGANELLE.out.plant_reports,
             ch_qc_plots,ch_teloclip_stats_for_report,ch_qc_report_html,ch_snail_final,
-            ch_input.map { meta,reads -> [sample:meta.sample.toString(),hifi:meta.hifi==true,ont:meta.ont==true,ont_qc:meta.ont==true && qc_on && params.run_ont_qc,hic:meta.hic==true,shortread:meta.shortread==true] }.toList(),
+            ch_input.map { meta,reads -> [sample:meta.sample.toString(),hifi:meta.hifi==true,ont:meta.ont==true,ont_qc:meta.ont==true && qc_on && params.run_ont_qc,hic:meta.hic==true,shortread:meta.shortread==true,pmat:meta.mito_tool=='pmat'] }.toList(),
             CHIMERA.out.registry,RUN_PROVENANCE.out.files,PSMC_ANALYSIS.out.report,ch_contamination_reports)
     }
 }

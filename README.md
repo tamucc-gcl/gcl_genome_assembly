@@ -44,7 +44,7 @@ that input table. Keep project data, cut sheets and run outputs outside this rep
 | --- | --- | --- |
 | HiFi + Hi-C | hifiasm, YaHS, refinement/finishing | Library identity retained for evidence |
 | HiFi only | hifiasm, refinement/finishing | One primary assembly by default |
-| ONT FASTQ.gz | hifiasm in ONT mode, unpolished | Primary by default without Hi-C. Optional matched shotgun pair for k-mer QC |
+| ONT FASTQ.gz | hifiasm in ONT mode, unpolished | Primary by default without Hi-C. Options include a matched shotgun pair for k-mer QC and [plant organelle recovery with PMAT2](docs/ont-read-qc.md#plant-organelles) |
 | Paired shotgun reads | SPAdes, supported conditioning | Collapsed/ploidy handling and organelle status are explicit |
 
 Hi-C-only rows are explicit skips. Linked-read scaffolding and shotgun + Hi-C

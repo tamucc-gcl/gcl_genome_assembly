@@ -37,7 +37,7 @@ process GETORGANELLE {
     tag "${meta.sample}:${org.type}"
     label 'getorganelle'
 
-    publishDir "${params.outdir}/organelle", mode: params.publish_dir_mode
+    publishDir "${params.outdir}/organelle${meta.mito_tool == 'pmat' ? '/' + meta.sample + '/evidence/illumina' : ''}", mode: params.publish_dir_mode
 
     input:
     tuple val(meta), path(sr1), path(sr2), val(org)
@@ -59,7 +59,8 @@ process GETORGANELLE {
     def wsize     = org.word_size ?: params.getorganelle_word_size
     def wflag     = wsize ? "-w ${wsize}" : ''
     def extra     = params.getorganelle_extra_args ?: ''
-    def do_prune  = (params.getorganelle_from_assembly == false) ? 'false' : 'true'
+    if (meta.mito_tool=='pmat' && !extra.contains('--phred-offset')) extra += ' --phred-offset 33'
+    def do_prune  = (meta.mito_tool=='pmat' || params.getorganelle_from_assembly == false) ? 'false' : 'true'
     def min_depth = params.getorganelle_min_depth ?: 10
     """
     set -euo pipefail

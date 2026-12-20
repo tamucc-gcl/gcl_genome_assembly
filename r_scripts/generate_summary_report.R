@@ -1509,7 +1509,8 @@ as_lgl <- function(x) tolower(as.character(x)) %in% c("true", "t", "1", "yes")
 sig_sr   <- !is.null(ri) && any(as_lgl(ri$shortread))
 sig_hifi <- !is.null(ri) && any(as_lgl(ri$hifi))
 sig_hic  <- (!is.null(ri) && any(as_lgl(ri$hic))) || nrow(contact_maps) > 0
-sig_mito <- nrow(mito_stats_rows) > 0
+sig_mito <- nrow(mito_stats_rows) > 0 && (is.null(ri) || !"mito_tool" %in% names(ri) || any(ri$mito_tool=="mitohifi",na.rm=TRUE))
+sig_pmat <- !is.null(ri) && "mito_tool" %in% names(ri) && any(ri$mito_tool=="pmat",na.rm=TRUE)
 sig_syn  <- nrow(dotplots) > 0 || nrow(riparian_plots) > 0
 has_teloclip <- !str_detect(basename(args$teloclip_stats), "NO_TELOCLIP") &&
                 file.exists(args$teloclip_stats) && file.size(args$teloclip_stats) > 0
@@ -1542,6 +1543,7 @@ narr <- paste0(narr, " Haploid genome size and heterozygosity were estimated fro
 if (ran_decon) narr <- paste0(narr, " Assemblies were screened for contaminants with NCBI FCS (FCS-Adaptor and FCS-GX).")
 if (sig_hic)   narr <- paste0(narr, " Contigs were scaffolded against Hi-C data with YaHS.")
 if (sig_mito)  narr <- paste0(narr, " Organelle genomes were assembled with MitoHiFi.")
+if (sig_pmat) narr <- paste0(narr, " Plant organelle recovery used PMAT2 with a separate ONT partition for junction validation. Supported paths were annotated with PGA2 (plastid) and PMGA (mitochondrion). [Organelle results](assembly_report.md#organelle-results).")
 narr <- paste0(narr, " Assembly quality was assessed with BUSCO (per-sample lineage; see section 2), Merqury (consensus QV and k-mer completeness) and QUAST (contiguity), with read coverage from minimap2/SAMtools alignments; telomeric repeats were surveyed with tidk.")
 if (has_teloclip) narr <- paste0(narr, " Scaffold ends were extended into telomeric repeats with teloclip.")
 if (has_chimera) narr <- paste0(narr, " Assemblies were screened against their cohort for chromosome-scale transitions. The linked misassembly report combines read continuity, chromosome comparisons and contact evidence; manual cuts are source-bound and audited.")

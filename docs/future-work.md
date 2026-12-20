@@ -56,15 +56,12 @@ Record a decision and date for each after reviewing its evidence.
   base errors, BUSCO, structural changes, haplotype preservation and runtime.
   Reserve independent validation reads where possible and disclose any
   overlap between polishing and evaluation data.
-- **Organelle recovery.** A lower-priority pilot can compare GetOrganelle
-  on matched shotgun reads with PMAT2 on ONT reads for plastids and plant
-  mitochondria. Retain unresolved graphs and test read support for alternative
-  paths. Review potential nuclear insertions before using organelle matches
-  to remove nuclear contigs.
-- **Plant organelle annotation.** After recovery is evaluated, compare
-  reproducible annotation options with curated references for both organelles.
-  Check gene boundaries, trans-spliced genes, duplicated regions and partial
-  assemblies. Keep recovery and annotation status separate in the reports.
+- **Organelle recovery.** Extend [plant ONT recovery](ont-read-qc.md#plant-organelles)
+  to multiple chromosomes and alternative graph paths. Assess how often
+  filtering captures nuclear transfers. Evaluate nonplant ONT data separately.
+- **Plant organelle annotation.** Compare PGA2 and PMGA predictions with
+  curated genes and transcript evidence for RNA editing, trans-splicing,
+  duplicate features and partial coding sequences.
 
 ## Inversions and rearrangements
 

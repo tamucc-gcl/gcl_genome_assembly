@@ -153,7 +153,14 @@ def parseSampleSheet(sampleSheetPath, hicReadsetsPath = null, boolean ontQc = fa
         spades: metas.any { it.assembler == 'spades' },
         purge: metas.any { it.assembler == 'hifiasm' && it.dedup == 'purge_dups' },
         scaffold: metas.any { it.assembler == 'hifiasm' && it.hic },
-        shortread_organelle: metas.any { !it.hifi && it.shortread && it.mito_tool != 'none' }
+        shortread_organelle: metas.any { !it.long_reads && it.shortread && it.mito_tool != 'none' }
     ]
+    if (metas.any { it.mito_tool == 'pmat' }) {
+        capabilities.pmat = true
+        capabilities.pmat_compare = params.pmat_compare_illumina && metas.any { it.mito_tool == 'pmat' && it.shortread }
+        def parts = [params.pmat_correction_per_10000,params.pmat_validation_per_10000]
+        if (parts.any { !(it.toString() ==~ /[1-9][0-9]{0,3}/) } || parts.sum { it as int } > 10000)
+            error 'PMAT correction and validation fractions must be positive integers summing to at most 10000'
+    }
     return [samples: samples, status: status, capabilities: capabilities]
 }

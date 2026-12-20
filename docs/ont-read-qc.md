@@ -15,7 +15,7 @@ nextflow run main.nf -profile slurm -resume --sample_sheet /project/data/samples
     --outdir /project/comparisons/ont-assembly/results
 ```
 
-The assembler runs once per sample. It uses hifiasm 0.25.0 with `--ont`,
+Nuclear assembly runs once per sample. It uses hifiasm 0.25.0 with `--ont`,
 the allocated threads and an output prefix. Without Hi-C, the default
 `n_hap=1` adds `--primary` and retains the primary graph and FASTA.
 Set `n_hap=2` for two partially phased outputs without Hi-C.
@@ -29,7 +29,7 @@ FASTQ goes directly to hifiasm. QC thresholds never select assembly reads.
 
 - Assembly files are under `assembly/contig/hifiasm/` and `assembly/final/`.
   FCS retains the usual pipeline settings. ONT bypasses Inspector, gap filling,
-  telomere extension, organelle assembly, external deduplication and polishing.
+  telomere extension, external deduplication and polishing.
 - Depth uses ONT reads with minimap2 `map-ont`. Matched paired shotgun reads
   feed GenomeScope and Merqury. Without a pair those two measurements are
   unavailable. A size supplied for the read report only affects nominal depth.
@@ -37,6 +37,41 @@ FASTQ goes directly to hifiasm. QC thresholds never select assembly reads.
   `--run_ont_qc false` to skip the raw-read scan and its reports.
 - Chimera detection is off for runs containing ONT. Use a separate supported
   run for reviewed cuts, PSMC or pangenome work. See [future work](future-work.md).
+
+## Plant organelles
+
+ONT rows default to `mito_tool=none`. For a plant, set `mito_tool=pmat`
+and supply a versioned `plastid_accession` for an annotated relative. The
+pipeline checks the taxon, retrieves the reference from NCBI and downloads
+PMAT2, PGA2 and PMGA. PMGA requires Singularity or Apptainer on the worker.
+Supply matched shotgun reads for a GenomeScope estimate, or specify
+`pmat_genome_bp` in whole bases. This size controls PMAT2 sampling only.
+
+The nuclear assembler receives the full ONT file. A separate hifiasm run
+exports corrected reads for PMAT2. By default it receives 10% of read groups.
+An independent 1% is reserved for junction checks. Groups use the parent
+read ID when available and the read ID otherwise. To change these proportions,
+set `--pmat_correction_per_10000` and `--pmat_validation_per_10000` (defaults
+1000 and 100). PMAT2 samples up to approximately twice the haploid genome
+size from the corrected bases.
+
+For each organelle the workflow tests both segment orientations of a single
+closed PMAT2 path with zero-overlap links. Every junction, including closure,
+must have spanning reads exclusively supporting the same orientation. Checks
+extend across repeated segments to 500 bp of single-copy sequence on either
+side. Support for a path does not establish a unique molecular structure.
+Only supported paths enter nuclear contig filtering and annotation. Inspect
+`assembly/contig/organelle_filtered/` for potential nuclear transfers.
+Unresolved paths retain their evidence and appear in the report. Download
+and execution errors halt the workflow.
+
+PGA2 annotates the plastome and PMGA annotates the mitogenome. See
+`organelle/<sample>/report.md` for the junction evidence, annotations,
+circular maps and coding features to review. The checks use the final
+GenBank features and preserve the original tool diagnostics separately.
+With a matched pair, `--pmat_compare_illumina true` also compares GetOrganelle
+graphs with supported sequences. The comparison files stay under
+`evidence/illumina/` and never supply filtering sequences or edits.
 
 ## Standalone read characterization
 

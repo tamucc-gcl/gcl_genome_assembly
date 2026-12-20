@@ -21,7 +21,7 @@
       long_reads   derived from HiFi or ONT.
       assembler    'hifiasm' | 'spades'
       dedup        'purge_dups' | 'redundans' | 'none'   (selectable, input-independent)
-      mito_tool    'mitohifi' | 'mitofinder' | 'none'
+      mito_tool    'mitohifi' | 'mitofinder' | 'pmat' | 'none'
       species      organism species (per-sample; falls back to params.mitohifi_species) — 4b
       taxid        optional NCBI taxonomy id (alternative to species) — 4b
       (scaffolding round count + scaffolder ordering are intentionally NOT in meta — see CACHING)
@@ -110,8 +110,8 @@ def buildMeta(Map a) {
         throw new IllegalArgumentException("sample '${sample}': invalid ploidy '${ploidyRaw}' (allowed: a positive integer, or 'haploid'/'diploid')")
     if (!(dedup in ['purge_dups','redundans','none']))
         throw new IllegalArgumentException("sample '${sample}': invalid dedup '${dedup}' (allowed: purge_dups, redundans, none)")
-    if (!(mito in ['mitohifi','mitofinder','none']))
-        throw new IllegalArgumentException("sample '${sample}': invalid mito_tool '${mito}' (allowed: mitohifi, mitofinder, none)")
+    if (!(mito in ['mitohifi','mitofinder','pmat','none']))
+        throw new IllegalArgumentException("sample '${sample}': invalid mito_tool '${mito}' (allowed: mitohifi, mitofinder, pmat, none)")
 
     // consistency: assembler must have its contig-source reads
     if (hasOnt && assembler != 'hifiasm')
@@ -130,8 +130,10 @@ def buildMeta(Map a) {
         throw new IllegalArgumentException("sample '${sample}': invalid haploid_genome_size")
     if (hasOnt && dedup != 'none')
         throw new IllegalArgumentException("sample '${sample}': ONT currently supports dedup=none")
-    if (hasOnt && mito != 'none')
-        throw new IllegalArgumentException("sample '${sample}': ONT currently supports mito_tool=none")
+    if (hasOnt && !(mito in ['none','pmat']))
+        throw new IllegalArgumentException("sample '${sample}': ONT supports mito_tool=none or pmat")
+    if (mito == 'pmat' && !hasOnt)
+        throw new IllegalArgumentException("sample '${sample}': PMAT requires plant ONT reads")
 
     // Optional per-row 'n_hap' override; else derived: SPAdes -> 1 (collapsed);
     // hifiasm -> 1 without Hi-C or for haploid organisms, otherwise 2. The override lets a diploid organism (ploidy=2)
@@ -166,6 +168,16 @@ def buildMeta(Map a) {
     ]
     // Avoid changing task hashes for existing non-ONT inputs.
     if (hasOnt) result.ont = true
+    if (mito == 'pmat') {
+        def accession = pick(a.plastid_accession, 'plastid_accession') { null }
+        def size = pick(a.pmat_genome_bp, 'pmat_genome_bp') { null }
+        if (!(accession ==~ /[A-Za-z][A-Za-z0-9_]*[.][0-9]+/))
+            throw new IllegalArgumentException("sample '${sample}': PMAT requires a versioned plastid_accession")
+        if ((size || !hasSr) && !(size ==~ /[1-9][0-9]*/))
+            throw new IllegalArgumentException("sample '${sample}': supply pmat_genome_bp as a positive integer or provide matched shotgun reads for GenomeScope")
+        result.plastid_accession = accession
+        result.pmat_genome_bp = size
+    }
     return result
 }
 
