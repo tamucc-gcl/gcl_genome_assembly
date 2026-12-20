@@ -107,7 +107,19 @@ process PLANT_PGA {
     mkdir refs
     cp $assets/reference/reference.gb refs/seed.gb
     cp $assets/sources.sha256 pga/
-    perl $assets/PGA_v2.pl -r refs -t target -o gb -f circular -w warning > pga/run.log 2>&1 || { tail -40 pga/run.log >&2; exit 1; }
+    # PGA2 can put a dollar sign in filenames passed unquoted to the shell.
+    # One target per isolated task allows a fixed stem in a private script copy.
+    awk '
+        \$1=="my" && \$2=="\$random" && \$3=="=" { print "my \$random = q(pga_tmp);"; n++; next }
+        { print }
+        END { if (n!=1) { print "Unexpected PGA2 temporary filename declaration" > "/dev/stderr"; exit 1 } }
+    ' $assets/PGA_v2.pl > PGA_task.pl
+    sha256sum PGA_task.pl >> pga/sources.sha256
+    perl PGA_task.pl -r refs -t target -o gb -f circular -w warning > pga/run.log 2>&1 || { tail -40 pga/run.log >&2; exit 1; }
+    # PGA2 can exit successfully even when one of the underlying searches fails.
+    if grep -Ei 'command line argument error|BLAST (database )?error|file is not accessible|closed filehandle|command not found|cannot exec|can.t exec' pga/run.log >&2; then
+        exit 1
+    fi
     test -s gb/plastome.gb || { tail -40 pga/run.log >&2; exit 1; }
     grep -q '^     CDS ' gb/plastome.gb || { tail -40 pga/run.log >&2; exit 1; }
     cp gb/* pga/
