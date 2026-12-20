@@ -39,3 +39,52 @@ and `agreement.tsv` with the original graphs. Check mitochondrial and
 plastid outcomes separately. Both the assembler and the sequencing
 technology change between methods. There is no automatic path choice,
 annotation, nuclear insertion screen or contig filtering.
+
+## Follow-up comparisons
+
+Run `organelle_followup.nf` with the standard pipeline config and a
+different comparison directory per entry point. Use the original
+GetOrganelle output directory containing both `go_embplant_*` directories
+and `sampling.json` for `--org_source`. Keep the first pilot's work files.
+
+- `-entry BRIDGES` takes the reserved ONT FASTQ as `--org_reads`. It
+  aligns reads to the two selected graphs together. Candidate membership
+  is checked against graph sequence and orientation, allowing rotation for
+  circular paths. The same strand-reversed walk counts only once. Consult
+  `support/report.md`, the summary of alternative local traversals, and
+  `support/resolution.tsv` for the longer contexts. A row in
+  `support/candidates.tsv` links a file to the routes it contains. A blank
+  set of observed routes means no qualifying read for those alternatives.
+  The GAF and read-level assignments remain in the task work directory.
+- `-entry REUSE_EC` takes an ONT training partition as `--org_reads`,
+  the reserved FASTQ as `--org_validation` and the estimated nuclear haploid
+  length in bp as `--org_genome_bp`. The test runs hifiasm on this subset
+  because the original nuclear jobs did not retain corrected reads. It
+  exports FASTQ, converts the bases to compressed FASTA, and runs PMAT2
+  without Canu. See `comparison/report.md` and `export.json`. Neither the
+  corrected sequences nor the nuclear graphs from this test are published.
+  A production implementation could instead export corrected reads during
+  nuclear assembly. Reassess independence of validation reads in that case.
+
+### Tool selection and limitations
+
+[GraphAligner](https://doi.org/10.1186/s13059-020-02157-2) handles long
+reads and de Bruijn graphs. The pilot summarizes GAF paths using project
+code. It counts reads with observed flanks on both sides of a repeat,
+following the reasoning in [Kozik et al.](https://doi.org/10.1371/journal.pgen.1008373)
+and [Wang and Lanfear](https://academic.oup.com/gbe/article/11/12/3372/5637229).
+The thresholds described in the generated report are exploratory.
+Run `test_organelle_bridges.py` to check circular boundaries, orientation,
+duplicate reads, gap and mapping quality filters, and shared flanks.
+
+[Traversome](https://github.com/JianjunJin/Traversome) is a candidate for
+subsequent relative-frequency inference. This pilot asks which traversals
+are supported, without fitting genome frequencies or assuming a single
+circular molecule. [Oatk](https://github.com/c-zhou/oatk) can also process
+assembly graphs and uses segment and arc coverage for path inference.
+We retain the GetOrganelle alternatives and test what the reserved reads
+add. The corrected-read comparison uses [hifiasm 0.25.0](https://github.com/chhylp123/hifiasm/tree/0.25.0)
+and [PMAT2 2.2.0](https://github.com/aiPGAB/PMAT2/tree/v2.2.0).
+
+A separate organelle graph alone does not test whether similar sequence is
+present in the nucleus. No result here authorizes removing nuclear sequence.
