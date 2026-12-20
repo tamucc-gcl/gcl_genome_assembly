@@ -2,7 +2,7 @@
 """
 plot_mito_circular.py
 =====================
-Generates a circular gene map of an annotated mitochondrial genome
+Generates a circular gene map of an annotated organelle genome
 from a GenBank file using pyCirclize.
 
 Usage:
@@ -20,6 +20,7 @@ from pathlib import Path
 from pycirclize import Circos
 from pycirclize.parser import Genbank
 from Bio import SeqIO
+from Bio.SeqFeature import SeqFeature
 import matplotlib.patches as mpatches
 import matplotlib.pyplot as plt
 
@@ -34,7 +35,9 @@ FEATURE_COLOURS = {
 
 def parse_args():
     p = argparse.ArgumentParser(
-        description="Circular mitogenome map from GenBank annotation")
+        description="Circular organelle map from GenBank annotation")
+    p.add_argument("--organelle", choices=["plastome", "mitogenome"],
+                   help="Plant organelle map with split exons and spaced gene labels")
     p.add_argument("--genbank", required=True,
                    help="Input GenBank (.gb) file")
     p.add_argument("--sample_id", required=True,
@@ -80,13 +83,31 @@ def get_label(feature, ftype):
     return ""
 
 
-def add_feature_labels(track, features, ftype, fontsize=6):
+def draw_features(features, split):
+    if not split:
+        return features
+    return [SeqFeature(part, type=f.type, qualifiers=f.qualifiers)
+            for f in features for part in f.location.parts]
+
+
+def add_feature_labels(track, features, ftype, fontsize=6, plant_size=None):
     """Add text labels at the midpoint of each feature on the track."""
+    used = []
     for feat in features:
-        start = int(feat.location.start)
-        end = int(feat.location.end)
+        location = max(feat.location.parts, key=len) if plant_size else feat.location
+        start = int(location.start)
+        end = int(location.end)
         mid = (start + end) / 2
         label = get_label(feat, ftype)
+        if plant_size:
+            label = feat.qualifiers.get("gene", [label])[0]
+            if not label or len(label) > 12:
+                continue
+            # Leave very crowded labels in the GenBank record. Keep every exon visible.
+            if any(min(abs(x-mid), plant_size-abs(x-mid)) < plant_size/150 for x in used):
+                continue
+            used.append(mid)
+            fontsize = 8 if len(label) <= 7 else 6
         if label:
             track.text(label, mid, fontsize=fontsize, orientation="vertical")
 
@@ -101,6 +122,13 @@ def main():
     # ── Parse GenBank ───────────────────────────────────────────────────
     gbk = Genbank(gb_path)
     genome_size = gbk.range_size
+    plant_size = genome_size if args.organelle else None
+    record = SeqIO.read(gb_path, "genbank")
+
+    def features(kind):
+        if plant_size:
+            return [f for f in record.features if f.type == kind and f.location is not None]
+        return gbk.extract_features(kind)
 
     # ── Set up Circos ───────────────────────────────────────────────────
     circos = Circos(
@@ -113,53 +141,52 @@ def main():
     cds_track = sector.add_track((88, 100))
     cds_track.axis(fc="none", ec="grey", lw=0.3)
 
-    cds_features = gbk.extract_features("CDS")
+    cds_features = features("CDS")
     if cds_features:
         cds_track.genomic_features(
-            cds_features,
+            draw_features(cds_features, plant_size),
             plotstyle="arrow",
             fc=FEATURE_COLOURS["CDS"],
             ec="black",
             lw=0.3,
         )
-        add_feature_labels(cds_track, cds_features, "CDS", fontsize=6)
+        add_feature_labels(cds_track, cds_features, "CDS", fontsize=6, plant_size=plant_size)
 
     # ── Track 2: tRNA features ──────────────────────────────────────────
     trna_track = sector.add_track((78, 87))
     trna_track.axis(fc="none", ec="grey", lw=0.3)
 
-    trna_features = gbk.extract_features("tRNA")
+    trna_features = features("tRNA")
     if trna_features:
         trna_track.genomic_features(
-            trna_features,
+            draw_features(trna_features, plant_size),
             plotstyle="arrow",
             fc=FEATURE_COLOURS["tRNA"],
             ec="black",
             lw=0.3,
         )
-        add_feature_labels(trna_track, trna_features, "tRNA", fontsize=5)
+        add_feature_labels(trna_track, trna_features, "tRNA", fontsize=5, plant_size=plant_size)
 
     # ── Track 3: rRNA features ──────────────────────────────────────────
     rrna_track = sector.add_track((68, 77))
     rrna_track.axis(fc="none", ec="grey", lw=0.3)
 
-    rrna_features = gbk.extract_features("rRNA")
+    rrna_features = features("rRNA")
     if rrna_features:
         rrna_track.genomic_features(
-            rrna_features,
+            draw_features(rrna_features, plant_size),
             plotstyle="arrow",
             fc=FEATURE_COLOURS["rRNA"],
             ec="black",
             lw=0.3,
         )
-        add_feature_labels(rrna_track, rrna_features, "rRNA", fontsize=6)
+        add_feature_labels(rrna_track, rrna_features, "rRNA", fontsize=6, plant_size=plant_size)
 
     # ── Track 4 (innermost): GC content ────────────────────────────────
     gc_track = sector.add_track((45, 65))
     gc_track.axis(fc="none", ec="grey", lw=0.3)
 
     # Compute GC in sliding windows
-    record = SeqIO.read(gb_path, "genbank")
     seq = str(record.seq).upper()
     window = max(100, genome_size // 200)
     step = window // 2
@@ -186,8 +213,8 @@ def main():
     # ── Centre text ─────────────────────────────────────────────────────
     size_kb = genome_size / 1000
     circos.text(
-        f"{args.sample_id}\nmitogenome\n{size_kb:,.1f} kb",
-        size=10,
+        f"{args.sample_id}\n{args.organelle or 'mitogenome'}\n{size_kb:,.1f} kb",
+        size=16 if plant_size else 10,
         r=15,
     )
 
@@ -203,7 +230,7 @@ def main():
     _ = fig.legend(
         handles=legend_handles,
         loc="lower right",
-        fontsize=8,
+        fontsize=11 if plant_size else 8,
         frameon=True,
         framealpha=0.9,
     )
