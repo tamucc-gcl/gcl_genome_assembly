@@ -74,8 +74,40 @@ code. It counts reads with observed flanks on both sides of a repeat,
 following the reasoning in [Kozik et al.](https://doi.org/10.1371/journal.pgen.1008373)
 and [Wang and Lanfear](https://academic.oup.com/gbe/article/11/12/3372/5637229).
 The thresholds described in the generated report are exploratory.
-Run `test_organelle_bridges.py` to check circular boundaries, orientation,
-duplicate reads, gap and mapping quality filters, and shared flanks.
+## Full ONT support for GetOrganelle paths
+
+Use `bridges_full.nf` in a fresh comparison directory with the pipeline
+configuration. Supply `--org_source` pointing to the original output with
+`go_embplant_pt`, `go_embplant_mt` and `sampling.json`, and `--org_reads`
+pointing to the original, complete ONT FASTQ.gz. Set `--outdir` and
+`-w` inside the new comparison. Run from the same directory with
+`-resume` to reuse the alignment during report changes.
+
+This comparison uses every ONT read, including reads used for the corrected
+read experiment. Use the original reserved subset for independent checks
+against PMAT2. The full run checks read and base totals against the original
+partition totals. Those checks cannot establish file identity.
+
+The report in `support/report.md` links three ggplot2 figures (PNG and PDF)
+and their source tables. A link requires one alignment spanning the overlap
+plus both flanks. A three-segment route requires the same alignment to span
+the entire central segment and both flanks. A repeat can have evidence for
+multiple configurations. Each configuration is a distinct set of variable
+three-segment routes used together at that repeat in a candidate file.
+File groups are defined by their complete set of variable triplets. Groups
+can differ in longer-range connectivity internally.
+
+The flank check looks through adjacent segments if the immediate context
+is short. Both sides must allow 250 bp of context with a qualifying 31-mer.
+An assessable route can still be too long for the observed reads. A zero
+count alone cannot exclude a route. The 1, 2 and 5 read thresholds describe
+sensitivity only. None of these steps changes any candidate sequence.
+The compressed GAF and per-read route memberships stay in the work directory.
+
+Run `python3 development/ont_qc/test_organelle_bridges.py` to check
+circular boundaries, orientation, duplicate reads, gap and mapping quality
+filters, direct link counts, flank context, input totals and neutral handling
+of unassessable routes.
 
 [Traversome](https://github.com/JianjunJin/Traversome) is a candidate for
 subsequent relative-frequency inference. This pilot asks which traversals

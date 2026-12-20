@@ -4,8 +4,48 @@ from unittest.mock import mock_open, patch
 import unittest
 
 from organelle_bridges import score, windows, flip, unique_kmers, canonical, rc
+from review_bridges import flank_check, state
+from count_bridges import verify
 
 class Bridges(unittest.TestCase):
+    def test_full_input(self):
+        sampling = {key:dict(reads=10,bp=10000) for key in ('correction','validation','unused')}
+        self.assertEqual(verify("Input reads: 30 (30000bp)",sampling), (30,30000))
+        for log in ["Input reads: 10 (10000bp)", "Input reads: 30 (29999bp)", ""]:
+            with self.assertRaises(ValueError):
+                verify(log,sampling)
+
+    def test_anchor_context(self):
+        seq = {'p+':'A'*200, 'a+':'C'*100, 'r+':'T'*300}
+        ov = {('a+','r+'):10}
+        self.assertEqual(flank_check((seq,ov),set())('a+','r+'),'short context')
+        ov['p+','a+'] = 10
+        self.assertEqual(flank_check((seq,ov),set())('a+','r+'),'no unique anchor')
+        self.assertEqual(flank_check((seq,ov),{'A'*31})('a+','r+'),'possible')
+
+    def test_untestable_routes_are_neutral(self):
+        rows = {s:dict(status=s) for s in ('Unassessable','Supported','Zero')}
+        for ids,expected in [([], 'Absent'), (['Unassessable'], 'Unassessable'),
+                             (['Unassessable','Supported'],'All'), (list(rows),'Partial'),
+                             (['Zero','Unassessable'],'Zero')]:
+            self.assertEqual(state(ids,rows)['status'],expected)
+
+    def test_direct_links(self):
+        rng = random.Random(29)
+        dna = ''.join(rng.choices('ACGT',k=927))
+        seq = {'a+':dna[:527],'b+':dna[400:]}
+        seq.update({s[0]+'-':rc(bases) for s,bases in list(seq.items())})
+        edge = ('a+','b+')
+        graphs = {'pt':(seq,{edge:127,flip(edge):127})}
+        line = 'one\t927\t0\t927\t+\t>pt_a>pt_b\t927\t0\t927\t927\t927\t60\tcg:Z:927=\n'
+        both = line+line.replace('>pt_a>pt_b','<pt_b<pt_a')
+        with patch('builtins.open',mock_open(read_data=both)):
+            counts,_ = score(graphs,unique_kmers(graphs),edges=True)
+            self.assertEqual(counts['pt'],{edge:{'one'}})
+        with patch('builtins.open',mock_open(read_data=both)):
+            counts,_ = score(graphs,unique_kmers(graphs))
+            self.assertFalse(counts['pt'])
+
     def test_circular_boundaries(self):
         p = ('a+','r+','b+','r-')
         for n in (3,5,7,9):

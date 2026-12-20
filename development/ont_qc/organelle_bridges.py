@@ -126,17 +126,21 @@ def exact_anchor(s,lo,hi,runs,unique):
                 return True
     return False
 
-def score(graphs,unique):
+def score(graphs,unique,*,edges=False,gaf='reads.gaf'):
     observed={k:defaultdict(set) for k in graphs}
     qc=Counter()
-    with open('reads.gaf') as f:
+    sizes=(2,)+SIZES if edges else SIZES
+    with (gzip.open(gaf,'rt') if gaf.endswith('.gz') else open(gaf)) as f:
         for row in f:
             r=row.rstrip().split('\t')
             qc['alignments']+=1
             if not 20<=int(r[11])<255:
                 qc['low_or_unknown_mapq']+=1
                 continue
-            if r[5].count('<')+r[5].count('>')<3:
+            if r[5].count('<')+r[5].count('>')<sizes[0]:
+                if edges:
+                    qc['single_segment']+=1
+                    continue
                 qc['under_three_segments']+=1
                 continue
             raw=re.findall(r'([<>])([^<>]+)',r[5])
@@ -163,12 +167,12 @@ def score(graphs,unique):
                 raise ValueError('Unexpected GraphAligner CIGAR or coordinates')
             s=spell(p,seq,ov)
             evidence=set()
-            for i in range(len(p)-2):
-                # The complete internal repeat and context must be in ONE alignment.
+            for i in range(len(p)-sizes[0]+1):
+                # For k=2 the interval is the overlap. For k>=3 it is the internal walk.
                 lo=starts[i+1]
                 if first>lo-FLANK:continue
                 if not exact_anchor(s,lo-FLANK,lo,runs,unique):continue
-                for k in SIZES:
+                for k in sizes:
                     j=i+k-1
                     if j>=len(p):break
                     hi=starts[j-1]+len(seq[p[j-1]])
@@ -177,7 +181,10 @@ def score(graphs,unique):
                     if exact_anchor(s,hi,hi+FLANK,runs,unique):
                         evidence.add(canonical(p[i:j+1]))
             if evidence:
-                qc[tag+'_spanning_alignments']+=1
+                if any(len(w)>2 for w in evidence):
+                    qc[tag+'_spanning_alignments']+=1
+                if edges and any(len(w)==2 for w in evidence):
+                    qc[tag+'_link_alignments']+=1
                 for w in evidence:observed[tag][w].add(r[0])
     return observed,qc
 
