@@ -63,14 +63,14 @@ process PARTITION_ONT {
     tag "$id"
     cpus 2
     memory '4 GB'
-    time '8h'
+    time '16h'
     conda 'conda-forge::python=3.11'
     publishDir "${params.outdir}/organelle/${id}/evidence", pattern:'sampling.json', mode:'copy'
     input:
     tuple val(id), path(reads)
     path script_file
     output:
-    tuple val(id), path('correction.fq.gz'), emit: training
+    tuple val(id), path('pmat.ids.gz'), emit: selection
     tuple val(id), path('validation.fq.gz'), path('sampling.json'), emit: validation
     script:
     """
@@ -78,30 +78,25 @@ process PARTITION_ONT {
     """
 }
 
-process EXPORT_CORRECTED {
+process SELECT_CORRECTED {
     tag "$id"
-    cpus 24
-    memory '120 GB'
-    time '24h'
-    conda 'bioconda::hifiasm=0.25.0 conda-forge::python=3.11'
+    cpus 4
+    memory '12 GB'
+    time '16h'
+    stageInMode 'symlink'
+    conda 'conda-forge::python=3.11 conda-forge::pigz=2.8'
     errorStrategy 'terminate'
-    publishDir "${params.outdir}/organelle/${id}/evidence", pattern:'*.{log,json}', mode:'copy'
+    publishDir "${params.outdir}/organelle/${id}/evidence", pattern:'export.json', mode:'copy'
     input:
-    tuple val(id), path('subset.fastq.gz')
+    tuple val(id), path(corrected), path(ids)
     path converter
     output:
     tuple val(id), path('corrected.fasta.gz'), emit: fasta
-    path 'hifiasm.log'
     path 'export.json'
     script:
     """
     set -euo pipefail
-    hifiasm --ont --primary --write-ec -t ${task.cpus} -o native subset.fastq.gz 2> hifiasm.log || {
-        tail -40 hifiasm.log >&2
-        exit 1
-    }
-    test -s native.ec.fq
-    python3 $converter native.ec.fq
+    pigz -dc -p 2 '$corrected' | python3 $converter '$ids'
     """
 }
 

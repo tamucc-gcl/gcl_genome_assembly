@@ -420,20 +420,6 @@ workflow {
 
     /*
     ========================================================================================
-        STEP 3b: Recover organelles in parallel with nuclear assembly.
-        ONT plants use a separate read partition for validation.
-    ========================================================================================
-    */
-    ORGANELLE(
-        ch_reads_all.map { meta, hifi_fastq, hic1, hic2, sr1, sr2 -> tuple(meta, hifi_fastq, sr1, sr2) },
-        ch_mito_ref_by_taxid,
-        ch_gcode_by_taxid,
-        ch_organelle_by_taxid, capabilities, ch_sample_identity, READ_PREPARATION.out.genome_size
-    )
-    ch_versions = ch_versions.mix(ORGANELLE.out.versions)
-
-    /*
-    ========================================================================================
         STEP 4: Assemble contigs — assembler selector (hifiasm | spades)
         hifiasm: HiFi or ONT with optional Hi-C -> primary or hap1 + hap2
         spades:  PE short reads -> one collapsed 'primary' assembly
@@ -446,6 +432,17 @@ workflow {
         READ_PREPARATION.out.genome_size.map { meta, f -> tuple(meta.sample, f) }, capabilities
     )
     ch_versions = ch_versions.mix(CONTIG_ASSEMBLY.out.versions)
+
+    // Only PMAT2 waits for the nuclear corrected reads. Raw junction reads
+    // and short-read organelle graphs can be prepared concurrently.
+    ORGANELLE(
+        ch_reads_all.map { meta, hifi_fastq, hic1, hic2, sr1, sr2 -> tuple(meta, hifi_fastq, sr1, sr2) },
+        ch_mito_ref_by_taxid,
+        ch_gcode_by_taxid,
+        ch_organelle_by_taxid, capabilities, ch_sample_identity, READ_PREPARATION.out.genome_size,
+        CONTIG_ASSEMBLY.out.corrected_ont
+    )
+    ch_versions = ch_versions.mix(ORGANELLE.out.versions)
 
     // Fork sample-level assembly into per-hap contigs: diploid -> hap1+hap2, haploid/spades -> one primary.
     CONTIG_ASSEMBLY.out.assemblies

@@ -1,4 +1,4 @@
-"""Compare both PMAT2 strand conventions with independently partitioned ONT reads."""
+"""Compare both PMAT2 strand conventions with raw reads withheld from PMAT2."""
 from pathlib import Path
 import argparse
 import collections

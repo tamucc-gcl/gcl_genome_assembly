@@ -1543,7 +1543,7 @@ narr <- paste0(narr, " Haploid genome size and heterozygosity were estimated fro
 if (ran_decon) narr <- paste0(narr, " Assemblies were screened for contaminants with NCBI FCS (FCS-Adaptor and FCS-GX).")
 if (sig_hic)   narr <- paste0(narr, " Contigs were scaffolded against Hi-C data with YaHS.")
 if (sig_mito)  narr <- paste0(narr, " Organelle genomes were assembled with MitoHiFi.")
-if (sig_pmat) narr <- paste0(narr, " Plant organelle recovery used PMAT2 with a separate ONT partition for junction validation. Supported paths were annotated with PGA2 (plastid) and PMGA (mitochondrion). [Organelle results](assembly_report.md#organelle-results).")
+if (sig_pmat) narr <- paste0(narr, " PMAT2 used a subset of corrected reads from the nuclear hifiasm run. Raw ONT reads used for junction checks were included in error correction and excluded from PMAT2 input. Supported paths were annotated with PGA2 (plastid) and PMGA (mitochondrion). [Organelle results](assembly_report.md#organelle-results).")
 narr <- paste0(narr, " Assembly quality was assessed with BUSCO (per-sample lineage; see section 2), Merqury (consensus QV and k-mer completeness) and QUAST (contiguity), with read coverage from minimap2/SAMtools alignments; telomeric repeats were surveyed with tidk.")
 if (has_teloclip) narr <- paste0(narr, " Scaffold ends were extended into telomeric repeats with teloclip.")
 if (has_chimera) narr <- paste0(narr, " Assemblies were screened against their cohort for chromosome-scale transitions. The linked misassembly report combines read continuity, chromosome comparisons and contact evidence; manual cuts are source-bound and audited.")

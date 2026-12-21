@@ -47,15 +47,26 @@ PMAT2, PGA2 and PMGA. PMGA requires Singularity or Apptainer on the worker.
 Supply matched shotgun reads for a GenomeScope estimate, or specify
 `pmat_genome_bp` in whole bases. This size controls PMAT2 sampling only.
 
-The nuclear assembler receives the full ONT file. A separate hifiasm run
-exports corrected reads for PMAT2. By default it receives 10% of read groups.
-An independent 1% is reserved for junction checks. Groups use the parent
-read ID when available and the read ID otherwise. To change these proportions,
-set `--pmat_correction_per_10000` and `--pmat_validation_per_10000` (defaults
-1000 and 100). PMAT2 samples up to approximately twice the haploid genome
-size from the corrected bases.
+The nuclear hifiasm task receives the full ONT file. For PMAT2 samples it also
+uses `--write-ec` and retains the complete corrected FASTQ as `native.ec.fq.gz`
+in its Nextflow work directory. This file is excluded from published results.
+Allow scratch space for both uncompressed and compressed copies during export.
+Keep the work directory and Nextflow cache for reuse with `-resume`.
 
-For each organelle the workflow tests both segment orientations of a single
+The pipeline selects 10% of raw read groups by default and retrieves the
+matching corrected sequences by read ID. PMAT2 samples up to approximately
+twice the haploid genome size from this pool. A separate 1% of raw read
+groups is used for junction checks. These reads participated in error
+correction but are excluded from PMAT2 input. Reads are grouped by parent
+ID when available, otherwise by read ID. To change the two fractions use
+`--pmat_correction_per_10000` and `--pmat_validation_per_10000` (defaults
+1000 and 100). These settings affect selection after correction only.
+Changing the PMAT2 fraction keeps the junction reads fixed.
+See `evidence/sampling.json` for raw counts and `evidence/export.json` for
+the full export, matched reads and selected IDs absent from the export.
+
+PMAT2's exported sequence and its signed path can disagree on segment
+orientation. For each organelle the workflow tests both conventions on a single
 closed PMAT2 path with zero-overlap links. Every junction, including closure,
 must have spanning reads exclusively supporting the same orientation. Checks
 extend across repeated segments to 500 bp of single-copy sequence on either
@@ -69,7 +80,8 @@ PGA2 annotates the plastome and PMGA annotates the mitogenome. See
 `organelle/<sample>/report.md` for the junction evidence, annotations,
 circular maps and coding features to review. The checks use the final
 GenBank features and preserve the original tool diagnostics separately.
-With a matched pair, `--pmat_compare_illumina true` also compares GetOrganelle
+The Illumina comparison is off by default for ONT. With a matched pair,
+`--pmat_compare_illumina true` also compares GetOrganelle
 graphs with supported sequences. The comparison files stay under
 `evidence/illumina/` and never supply filtering sequences or edits.
 

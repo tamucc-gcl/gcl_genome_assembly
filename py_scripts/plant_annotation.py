@@ -284,14 +284,16 @@ def report(sample,species,reference,compare):
             details+=['- '+x for x in qc['warnings']]+['']
     lines+=['','Counts include repeated features. Coding checks use the final genomic sequence before RNA editing. '
             'Flagged genes need review before submission. No bases or gene boundaries were adjusted.','',*support,'',
-            f"Reserved ONT data included {totals['reads']:,} reads ({totals['bp']:,} bp). "
+            f"Junction checks used {totals['reads']:,} raw ONT reads ({totals['bp']:,} bp). "
+            'These reads participated in nuclear error correction. Their parent groups were excluded from the corrected reads supplied to PMAT2.','',
             'Header follows the printed segment signs. Opposite reverses each segment independently. '
             'A candidate is selected only if every distinct window has exclusive support, including the closing join. '
             'Multiple joins can share a window. These observations support local adjacencies and do not establish a unique physical chromosome structure.','',
             'A qualifying alignment spans adjacent repeats with 500 bp of flanking sequence on each side, '
             'an exact 31-mer unique among the candidate organelles in each flank, MAPQ 20–254 and no gap of 50 bp or more. '
             'Reads are counted once per window across two rotations. '
-            '[All junctions](evidence/validation/junctions.tsv) · [Read partition](evidence/sampling.json)','']
+            '[All junctions](evidence/validation/junctions.tsv) · [Read partition](evidence/sampling.json) · '
+            '[Corrected read selection](evidence/export.json)','']
     if compare:
         lines+=['## Illumina comparison','',
                 '| Organelle | Aligned bp | Bases with an exact match | Unaligned bp | Difference events |',

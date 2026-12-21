@@ -1,4 +1,4 @@
-include { PARTITION_ONT; EXPORT_CORRECTED; FETCH_PMAT; ASSEMBLE_PMAT
+include { PARTITION_ONT; SELECT_CORRECTED; FETCH_PMAT; ASSEMBLE_PMAT
           PLANT_RECONSTRUCT; PLANT_CHECK_READS; PLANT_COMPARE_ILLUMINA
           PLANT_FETCH_PGA; PLANT_PGA; PLANT_FETCH_PMGA; PLANT_PMGA
           PLANT_ANNOTATION_MAP; PLANT_SUMMARY } from '../modules/plant_organelles.nf'
@@ -9,6 +9,7 @@ workflow PLANT_ORGANELLES {
     identity
     estimates
     graphs
+    corrected_ont
 
     main:
     def helper = { name -> file("$projectDir/py_scripts/$name",checkIfExists:true) }
@@ -33,9 +34,10 @@ workflow PLANT_ORGANELLES {
                 tuple(id,bp)
             })
     PARTITION_ONT(samples.map { id,m,fq,name -> tuple(id,fq) },helper('partition_ont.py'))
-    EXPORT_CORRECTED(PARTITION_ONT.out.training,helper('export_ont.py'))
+    SELECT_CORRECTED(corrected_ont.join(PARTITION_ONT.out.selection,failOnMismatch:true,failOnDuplicate:true),
+        helper('export_ont.py'))
     FETCH_PMAT()
-    ASSEMBLE_PMAT(EXPORT_CORRECTED.out.fasta.join(sizes,failOnMismatch:true),FETCH_PMAT.out)
+    ASSEMBLE_PMAT(SELECT_CORRECTED.out.fasta.join(sizes,failOnMismatch:true),FETCH_PMAT.out)
     PLANT_RECONSTRUCT(ASSEMBLE_PMAT.out.map { id,dir -> tuple(id,dir.resolve('gfa_result')) },paths)
     PLANT_CHECK_READS(PLANT_RECONSTRUCT.out.join(PARTITION_ONT.out.validation,failOnMismatch:true),paths)
     decisions = PLANT_CHECK_READS.out

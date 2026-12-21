@@ -46,6 +46,7 @@ workflow CONTIG_ASSEMBLY {
 
     main:
     ch_assemblies = Channel.empty()
+    ch_corrected_ont = Channel.empty()
     ch_native_graphs = Channel.empty()
     ch_versions = Channel.empty()
     ch_reads
@@ -79,6 +80,7 @@ workflow CONTIG_ASSEMBLY {
         })
         ch_assemblies = ch_assemblies.mix(HIFIASM_ONT.out.assemblies)
         ch_native_graphs = ch_native_graphs.mix(HIFIASM_ONT.out.gfa)
+        ch_corrected_ont = HIFIASM_ONT.out.corrected.map { meta, fq -> tuple(meta.sample, fq) }
         ch_versions = ch_versions.mix(HIFIASM_ONT.out.versions)
     }
 
@@ -117,6 +119,7 @@ workflow CONTIG_ASSEMBLY {
 
     emit:
     assemblies = ch_assemblies
+    corrected_ont = ch_corrected_ont
     native_graphs = ch_native_graphs
     versions = ch_versions
 }

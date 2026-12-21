@@ -16,6 +16,7 @@ workflow ORGANELLE {
     capabilities
     identity
     estimates
+    corrected_ont
 
     main:
     ch_assemblies = Channel.empty()
@@ -93,7 +94,7 @@ workflow ORGANELLE {
         ch_baits = ch_baits.mix(ch_sr_baits)
     }
     if (capabilities.pmat) {
-        PLANT_ORGANELLES(ch_org.plant,identity,estimates,plant_graphs)
+        PLANT_ORGANELLES(ch_org.plant,identity,estimates,plant_graphs,corrected_ont)
         ch_baits = ch_baits.mix(PLANT_ORGANELLES.out.baits)
         plant_reports_ch = PLANT_ORGANELLES.out.report
         ch_versions = ch_versions.mix(PLANT_ORGANELLES.out.versions)
