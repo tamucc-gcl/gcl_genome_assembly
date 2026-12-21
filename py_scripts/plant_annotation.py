@@ -4,10 +4,13 @@ import argparse
 from collections import Counter
 import csv
 import json
+from io import StringIO
+import re
+import warnings
 from Bio.Data import CodonTable
 from urllib.parse import quote
 
-from Bio import SeqIO
+from Bio import BiopythonParserWarning, SeqIO
 from Bio.SeqFeature import SeqFeature, SimpleLocation
 
 NAMES={'mt':'mitogenome','pt':'plastome'}
@@ -21,6 +24,36 @@ def read(path):
 
 def value(f,key,default=''):
     return f.qualifiers.get(key,[default])[0]
+
+
+def read_pga(path):
+    """Normalize PGA2's linked rps12 notation before parsing the feature table."""
+    text=path.read_text()
+    # PGA2 emits a compact LOCUS header with nonstandard column spacing.
+    text=re.sub(r'^LOCUS +(\S{1,16}) +(\d+) bp +DNA +circular PLN (\d\d-[A-Z]{3}-\d{4})\n',
+                lambda m: f'LOCUS       {m[1]:<16} {m[2]:>11} bp    DNA     circular PLN {m[3]}\n',
+                text,count=1)
+    edits=[]
+
+    def linked(match):
+        # Reverse-complementing two concatenated exons reverses their order.
+        # This exact PGA2 form lists the pair in ascending genomic order.
+        first,low,high=match.group(2,3,4)
+        spans=[tuple(map(int,part.split('..'))) for part in (first,low,high)]
+        if any(start<1 or start>end for start,end in spans) or spans[1][1]>=spans[2][0]:
+            raise ValueError(f'Unexpected PGA2 rps12 exon order: {match[1]}')
+        location=f'join({first},complement({high}),complement({low}))'
+        edits.append(dict(gene='rps12',original=match[1],normalized=location))
+        return '     CDS             '+location
+
+    text=re.sub(r'^     CDS +('
+                r'join\((\d+\.\.\d+),complement\((\d+\.\.\d+),(\d+\.\.\d+)\)\))'
+                r'(?=\n +/gene="rps12"\s*$)',linked,text,flags=re.MULTILINE)
+    with warnings.catch_warnings():
+        # Never silently turn a malformed interval into an origin-spanning feature.
+        warnings.filterwarnings('error',r'Attempting to fix invalid location|Could not parse feature location',
+                                BiopythonParserWarning)
+        return SeqIO.read(StringIO(text),'genbank'),edits
 
 
 def write_gff(record,path,tool):
@@ -62,12 +95,13 @@ def normalize(sample,tag,species):
             continue
         if not f.stat().st_size:
             continue
-        for rec in SeqIO.parse(f,'genbank'):
+        records=[read_pga(f)] if tag=='pt' else ((r,[]) for r in SeqIO.parse(f,'genbank'))
+        for rec,location_edits in records:
             if rec.seq.defined and rec.seq.upper()==seq:
-                choices.append((len(rec.features),f,rec))
+                choices.append((len(rec.features),f,rec,location_edits))
     if not choices:
         raise ValueError(f'No GenBank record exactly matches the {len(seq)} bp {tag} input. Inspect native outputs.')
-    _,src,rec=max(choices,key=lambda x:x[0])
+    _,src,rec,location_edits=max(choices,key=lambda x:x[0])
     rec.annotations.pop('references',None)  # Exclude template author and submission placeholders.
     rec.id=stem
     rec.name=sample[:12]+'_'+tag
@@ -155,7 +189,7 @@ def normalize(sample,tag,species):
                      else 'not detected') if tag=='mt' else 'NA',
                coding_checks=len(issues),native_record=str(src))
     write_stats(out/(stem+'_stats.tsv'),[stats])
-    audit={'warnings':native_warnings,'notes':sorted(set(notes)),'editing':sorted(set(edits)),
+    audit={'location_edits':location_edits,'warnings':native_warnings,'notes':sorted(set(notes)),'editing':sorted(set(edits)),
            'split':sorted(set(split)),'duplicate':[f'{k} ({v})' for k,v in sorted(names.items()) if v>1]}
     (out/'annotation_qc.json').write_text(json.dumps(audit,indent=2)+'\n')
 
@@ -232,6 +266,12 @@ def report(sample,species,reference,compare):
                           ('Repeated feature names','duplicate')]:
             details.append(f"| {label} | "+(', '.join(qc[key]) or 'None')+' |')
         details+=['',f'![{name} gene map]({stem}_circular.png)','']
+        if qc.get('location_edits'):
+            details+=['### GenBank location formatting','',
+                      'PGA2 grouped two reverse-strand exons under one complement. The exported CDS lists them separately in translation order. All exon boundaries are unchanged.','',
+                      '| Gene | PGA2 location | Exported location |','|---|---|---|']
+            details+=[f"| {x['gene']} | {x['original']} | {x['normalized']} |" for x in qc['location_edits']]
+            details+=['']
         if qc['notes']:
             details+=['### Annotator notes','']+['- '+x for x in qc['notes']]+['']
         if tag=='mt':
