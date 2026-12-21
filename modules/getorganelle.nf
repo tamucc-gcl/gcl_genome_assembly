@@ -66,6 +66,12 @@ process GETORGANELLE {
     set -euo pipefail
     shopt -s nullglob
 
+    # Drain the entire listing. With hundreds of paths, head can close the
+    # pipe early and make ls fail with SIGPIPE (141) under pipefail.
+    largest_file() {
+        ls -1S -- "\$@" | sed -n '1p'
+    }
+
     SAMPLE="${meta.sample}"
     ORG="${org.type}"
     echo "[GETORGANELLE] sample=\${SAMPLE} organelle=\${ORG} cov=${cov} -R=${rounds} -k=${kmers} ${wflag}"
@@ -88,7 +94,7 @@ process GETORGANELLE {
     # labelled graph from the reads run (for the prune-retry and QC)
     rg=(reads_out/extended_spades/K*/*.fastg reads_out/extended_spades/assembly_graph*.fastg)
     READS_GRAPH=""
-    [ \${#rg[@]} -gt 0 ] && READS_GRAPH=\$(ls -S "\${rg[@]}" | head -n1)
+    [ \${#rg[@]} -gt 0 ] && READS_GRAPH=\$(largest_file "\${rg[@]}")
 
     # ---------- 2) optional prune + retry if no circle was closed ----------
     comp0=(reads_out/*.complete.*.path_sequence.fasta)
@@ -109,7 +115,7 @@ process GETORGANELLE {
         [ -d "\$d" ] || continue
         comp=("\$d"/*.complete.*.path_sequence.fasta)
         if [ \${#comp[@]} -gt 0 ]; then
-            PICK=\$(ls -S "\${comp[@]}" | head -n1); STATUS=circular; GRAPHDIR="\$d"; break
+            PICK=\$(largest_file "\${comp[@]}"); STATUS=circular; GRAPHDIR="\$d"; break
         fi
     done
     if [ -z "\${PICK}" ]; then
@@ -118,9 +124,9 @@ process GETORGANELLE {
             scaf=("\$d"/*scaffolds*.path_sequence.fasta)
             anyp=("\$d"/*.path_sequence.fasta)
             if [ \${#scaf[@]} -gt 0 ]; then
-                PICK=\$(ls -S "\${scaf[@]}" | head -n1); STATUS=linear; GRAPHDIR="\$d"; break
+                PICK=\$(largest_file "\${scaf[@]}"); STATUS=linear; GRAPHDIR="\$d"; break
             elif [ \${#anyp[@]} -gt 0 ]; then
-                PICK=\$(ls -S "\${anyp[@]}" | head -n1); STATUS=linear; GRAPHDIR="\$d"; break
+                PICK=\$(largest_file "\${anyp[@]}"); STATUS=linear; GRAPHDIR="\$d"; break
             fi
         done
     fi
@@ -139,7 +145,7 @@ process GETORGANELLE {
 
     if [ -n "\${GRAPHDIR}" ]; then
         gfas=("\${GRAPHDIR}"/*.selected_graph.gfa)
-        [ \${#gfas[@]} -gt 0 ] && cp "\$(ls -S "\${gfas[@]}" | head -n1)" "\${SAMPLE}.\${ORG}.gfa"
+        [ \${#gfas[@]} -gt 0 ] && cp "\$(largest_file "\${gfas[@]}")" "\${SAMPLE}.\${ORG}.gfa"
     fi
 
     LEN=0
