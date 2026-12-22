@@ -31,6 +31,8 @@ process PLANT_FETCH_PMGA {
     curl -fsSL --retry 4 -o PMGA.tar.gz https://ndownloader.figshare.com/files/49723380
     echo 'f2af896bbd51d43d648c48024acae2ee  PMGA.tar.gz' | md5sum -c -
     tar -xzf PMGA.tar.gz --no-same-owner
+    # Restore owner access to read-only container directories so the work tree can be removed.
+    find -P PMGA_tools -xdev -type d ! -perm -0700 -exec chmod u+rwx -- {} ';'
     mkdir -p PMGA_tools/{mnt,dev,proc,tmp}
     test -x PMGA_tools/usr/local/bin/mgavas_m
     rm PMGA.tar.gz
