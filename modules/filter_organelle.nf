@@ -57,20 +57,38 @@ process FILTER_ORGANELLE {
     minimap2 -x asm5 -t ${task.cpus} --secondary=no \\
         organelle_bait.fasta ${assembly_fasta} -o alignments.paf
 
-    # 2) Flag contigs by identity + query coverage
-    #    PAF: qname qlen qstart qend strand tname tlen tstart tend matches alnlen mapq
+    # Keep the single-hit removal rule. Report the strongest qualifying span
+    # plus the union of all identity-passing query intervals, including split
+    # hits across the origin or multiple references. PAF coordinates are half-open.
+    LC_ALL=C sort -k1,1 -k3,3n alignments.paf | \\
     awk -v min_id=${min_identity} -v min_cov=${min_coverage} '
-    BEGIN { OFS="\t" }
-    {
-        qname=\$1; qlen=\$2; matches=\$10; alnlen=\$11
-        pid  = (alnlen > 0) ? (matches/alnlen)*100 : 0
-        qcov = (qlen  > 0) ? ((\$4-\$3)/qlen)*100 : 0
-        if (pid >= min_id && qcov >= min_cov) {
-            org[qname]=1; org_len[qname]=qlen; org_pid[qname]=pid; org_qcov[qname]=qcov
+    BEGIN { OFS="\\t" }
+    function emit() {
+        if (selected) print name, len, best_id, best_cov, bp, 100*bp/len, len-bp, hits, targets
+    }
+    \$1 != name {
+        emit()
+        name=\$1; len=\$2; selected=bp=last=hits=best_cov=0; targets=""
+    }
+    \$11 > 0 && len > 0 {
+        pid=100*\$10/\$11
+        if (pid < min_id) next
+        qcov=100*(\$4-\$3)/len
+        if (qcov >= min_cov && (!selected || qcov > best_cov || (qcov == best_cov && pid > best_id))) {
+            selected=1; best_id=pid; best_cov=qcov
+        }
+        if (\$4 > last) {
+            bp += \$4 - (\$3 > last ? \$3 : last)
+            last=\$4
+        }
+        hits++
+        if (seen[\$6] != name) {
+            targets=targets (targets ? "," : "") \$6
+            seen[\$6]=name
         }
     }
-    END { for (c in org) print c, org_len[c], org_pid[c], org_qcov[c] }
-    ' alignments.paf > organelle_contig_ids.tsv
+    END { emit() }
+    ' > organelle_contig_ids.tsv
 
     ORG_COUNT=\$(wc -l < organelle_contig_ids.tsv)
     echo "[FILTER_ORGANELLE] Identified \${ORG_COUNT} organelle contig(s)"
@@ -93,17 +111,18 @@ process FILTER_ORGANELLE {
     fi
 
     # 4) Stats
-    FILTERED_CONTIGS=\$(grep -c '^>' ${meta.id}.organelle_filtered.fasta || echo 0)
+    FILTERED_CONTIGS=\$(awk '/^>/{n++} END {print n+0}' ${meta.id}.organelle_filtered.fasta)
     ORG_TOTAL_BP=0
     [ "\${ORG_COUNT}" -gt 0 ] && ORG_TOTAL_BP=\$(grep -v '^>' ${meta.id}.organelle_contigs.fasta | tr -d '\\n' | wc -c)
 
+    UNALIGNED_BP=\$(awk '{bp+=\$7} END {print bp+0}' organelle_contig_ids.tsv)
     cat > ${meta.id}.organelle_filter_stats.tsv <<EOF
-haplotype_id\ttotal_contigs\torganelle_contigs_removed\torganelle_total_bp\tremaining_contigs
-${meta.id}\t\${TOTAL_CONTIGS}\t\${ORG_COUNT}\t\${ORG_TOTAL_BP}\t\${FILTERED_CONTIGS}
+haplotype_id\ttotal_contigs\torganelle_contigs_removed\torganelle_total_bp\tremaining_contigs\tunaligned_bp
+${meta.id}\t\${TOTAL_CONTIGS}\t\${ORG_COUNT}\t\${ORG_TOTAL_BP}\t\${FILTERED_CONTIGS}\t\${UNALIGNED_BP}
 EOF
     if [ "\${ORG_COUNT}" -gt 0 ]; then
         echo "" >> ${meta.id}.organelle_filter_stats.tsv
-        echo "# Removed contigs (name, length, percent_identity, query_coverage):" >> ${meta.id}.organelle_filter_stats.tsv
+        echo "# Removed contigs (name, length, best_span_identity_pct, best_span_query_pct, union_bp, union_pct, unaligned_bp, hits, targets):" >> ${meta.id}.organelle_filter_stats.tsv
         cat organelle_contig_ids.tsv >> ${meta.id}.organelle_filter_stats.tsv
     fi
 
@@ -114,6 +133,6 @@ EOF
     """
     cp ${assembly_fasta} ${meta.id}.organelle_filtered.fasta
     touch ${meta.id}.organelle_contigs.fasta
-    printf 'haplotype_id\\ttotal_contigs\\torganelle_contigs_removed\\torganelle_total_bp\\tremaining_contigs\\n${meta.id}\\t100\\t0\\t0\\t100\\n' > ${meta.id}.organelle_filter_stats.tsv
+    printf 'haplotype_id\\ttotal_contigs\\torganelle_contigs_removed\\torganelle_total_bp\\tremaining_contigs\\tunaligned_bp\\n${meta.id}\\t100\\t0\\t0\\t100\\t0\\n' > ${meta.id}.organelle_filter_stats.tsv
     """
 }

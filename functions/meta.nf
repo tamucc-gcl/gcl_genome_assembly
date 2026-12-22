@@ -88,8 +88,7 @@ def buildMeta(Map a) {
     def hgsize = pick(a.haploid_genome_size, 'haploid_genome_size') { null }
 
     def dedup     = pick(a.dedup,     'dedup') {
-        if (hasOnt) 'none'
-        else if (assembler == 'hifiasm')
+        if (assembler == 'hifiasm')
             (params.containsKey('run_purge_dups') && params.run_purge_dups) ? 'purge_dups' : 'none'
         else
             'redundans'
@@ -123,13 +122,11 @@ def buildMeta(Map a) {
     if (assembler == 'spades' && dedup == 'purge_dups')
         throw new IllegalArgumentException("sample '${sample}': purge_dups is not supported on the short-read route")
     if (assembler == 'hifiasm' && dedup == 'redundans')
-        throw new IllegalArgumentException("sample '${sample}': redundans is not supported on the HiFi route")
+        throw new IllegalArgumentException("sample '${sample}': redundans is not supported on the long-read route")
 
     // OUTPUT haplotype count (assembly fork + groupKey), DISTINCT from organism ploidy.
     if (hasOnt && hgsize && hgsize != 'auto' && !(hgsize.toString() ==~ /[1-9][0-9]*[kKmMgG]?/))
         throw new IllegalArgumentException("sample '${sample}': invalid haploid_genome_size")
-    if (hasOnt && dedup != 'none')
-        throw new IllegalArgumentException("sample '${sample}': ONT currently supports dedup=none")
     if (hasOnt && !(mito in ['none','pmat']))
         throw new IllegalArgumentException("sample '${sample}': ONT supports mito_tool=none or pmat")
     if (mito == 'pmat' && !hasOnt)

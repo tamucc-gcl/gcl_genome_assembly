@@ -22,7 +22,7 @@ process SUMMARY_REPORT {
     tag "summary_report"
     label 'summarize_assembly'
 
-    publishDir "${params.outdir}", mode: params.publish_dir_mode
+    publishDir "${params.outdir}", mode: params.publish_dir_mode, pattern: "assembly_details.md"
 
     input:
     path(report_manifest)       // TSV: type  id  id2  filename  subdir
@@ -45,7 +45,7 @@ process SUMMARY_REPORT {
     path(summary_report_script) // R script to generate the summary report
 
     output:
-    path("assembly_details.md"), emit: report
+    tuple path("assembly_details.md"), path("quality_flags.tsv"), emit: report
 
     script:
     """
@@ -74,7 +74,7 @@ process SUMMARY_REPORT {
         --flag_cohort_mad ${params.qc_flag_cohort_mad} \\
         --expected_chrom_count ${params.qc_expected_chrom_count} \\
         --busco_fallback ${params.busco_lineage} \\
-        --ran_purge_dups ${params.run_purge_dups} \\
+        --quality_flags quality_flags.tsv \\
         --ran_decontam ${params.run_decon_contigs ?: false} \\
         --pangenome_report ${pangenome_report} \\
         --name_map ${name_map} \\
@@ -85,6 +85,6 @@ process SUMMARY_REPORT {
 
     stub:
     """
-    touch assembly_details.md
+    touch assembly_details.md quality_flags.tsv
     """
 }

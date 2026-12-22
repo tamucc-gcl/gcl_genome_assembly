@@ -64,6 +64,21 @@ def verify(run, phased):
         check(key in expected and "-ax "+expected[key] in command(run/"work",rec), f"Wrong mapping for {key}")
     check({x["name"].split(" (")[-1].rstrip(")") for x in mappings}==set(expected), "Mapping IDs")
     if not phased:
+        purges = tasks("PURGE_DUPS")
+        selected = {"HiFiDefault_primary", "OntPair_hap1", "OntPair_hap2"}
+        check(len(purges)==len(selected) and
+              {r["name"].split(" (")[-1].rstrip(")") for r in purges}==selected, "Purge task routing")
+        for key in selected:
+            folder = root/"assembly/contig/purge_dups"
+            summary, = table(folder/f"{key}.purge_summary.tsv")
+            check(summary["assembly"]==key and summary["preset"]==expected[key], "Purge assembly and preset")
+            check(int(summary["input_bp"]) - int(summary["retained_bp"]) == int(summary["net_removed_bp"]),
+                  "Purged length accounting")
+            for suffix in ("PB.stat", "cutoffs", "purged.fa"):
+                check((folder/f"{key}.{suffix}").stat().st_size>0, f"Empty {key}.{suffix}")
+            for suffix in ("dups.bed", "haplotigs.fa"):
+                check((folder/f"{key}.{suffix}").is_file(), f"Missing {key}.{suffix}")
+        print("PASS optional ONT and HiFi purge routing, evidence and lengths")
         raw = (root/"depth.tsv").read_text().splitlines()
         depth = dict(x.split("\t") for x in raw)
         check(len(raw)==len(expected) and set(depth)==set(expected) and

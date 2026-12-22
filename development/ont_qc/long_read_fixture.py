@@ -30,10 +30,10 @@ subprocess.run(["samtools", "view", "-b", "-o", root/"reads.bam", "reads.sam"], 
 shutil.copyfile(root/"reads.bam", root/"paired.bam")
 shutil.copyfile(root/"ont.fastq.gz", root/"default.fastq.gz")
 (root/"samples.csv").write_text(
-    "sample_id,taxid,ploidy,hifi_bam,ont_fastq,n_hap\n"
-    "HiFiDefault,1,2,reads.bam,,\n"
-    "HiFiPair,1,2,paired.bam,,2\n"
-    "OntPair,1,2,,ont.fastq.gz,2\n")
+    "sample_id,taxid,ploidy,hifi_bam,ont_fastq,n_hap,dedup\n"
+    "HiFiDefault,1,2,reads.bam,,,purge_dups\n"
+    "HiFiPair,1,2,paired.bam,,2,none\n"
+    "OntPair,1,2,,ont.fastq.gz,2,purge_dups\n")
 # Parser checks only. No Hi-C mapping or scaffolding is performed here.
 for m in (1, 2):
     with gzip.open(root/f"R{m}.fq.gz", "wt") as h:

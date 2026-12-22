@@ -10,7 +10,7 @@ workflow CONTIG_REFINEMENT {
     take:
     ch_contigs
     ch_organelle_baits
-    ch_hifi_reads
+    ch_long_reads
     ch_shortread_reads
     ch_gxdb_dir
 
@@ -46,37 +46,27 @@ workflow CONTIG_REFINEMENT {
     ch_organelle_filtered = FILTER_ORGANELLE.out.filtered
         .mix( ch_contigs_baitsplit.no_bait.map { s, meta, fasta, b -> tuple(meta, fasta) } )
 
-    // Fork the FILTERED contigs into the read-type-specific conditioning paths.
-    ch_organelle_filtered
-        .branch { meta, fasta ->
-            hifi:      meta.assembler == 'hifiasm'
-            shortread: true
-        }
-        .set { ch_filtered_by_type }
+    ch_filtered_by_type = ch_organelle_filtered.branch { meta, fasta ->
+        longread: meta.assembler == 'hifiasm'
+        shortread: true
+    }
 
-    ch_organelle_filtered_hifi = ch_filtered_by_type.hifi   // HiFi filtered -> PURGE_DUPS / QC
-
-    /*
-    ====================================================================================
-        STEP 4b: PURGE DUPLICATES (optional)
-        ch_organelle_filtered_hifi is per-haplotype; attach per-sample HiFi reads (combine
-        by sample), one PURGE_DUPS over both haplotypes.
-    ====================================================================================
-    */
-        ch_organelle_filtered_hifi
+    // Each selected assembly gets the original long reads for its own sample.
+    // The corrected ONT subset belongs to PMAT, never to the depth model.
+    ch_filtered_long = ch_filtered_by_type.longread
+    ch_purge_stats = Channel.empty()
+    if (capabilities.purge) {
+        ch_purge_dups_input = ch_filtered_long
             .filter { meta, fasta -> meta.dedup == 'purge_dups' }
-            .map { meta, fasta -> [ meta.sample, meta, fasta ] }
-            .combine( ch_hifi_reads.map { meta, fq -> [ meta.sample, fq ] }, by: 0 )
-            .map { sample, meta, fasta, hifi_reads -> tuple(meta, fasta, hifi_reads) }
-            .set { ch_purge_dups_input }
-
-        if (capabilities.purge) {
+            .map { meta, fasta -> [meta.sample, meta, fasta] }
+            .combine(ch_long_reads.map { meta, fq -> [meta.sample, fq] }, by: 0)
+            .map { sample, meta, fasta, fq -> tuple(meta, fasta, fq) }
         PURGE_DUPS(ch_purge_dups_input)
         ch_purged = PURGE_DUPS.out.purged_assembly
+        ch_purge_stats = PURGE_DUPS.out.summary
         ch_versions = ch_versions.mix(PURGE_DUPS.out.versions)
-        }
-        ch_hifiasm_output = ch_purged
-            .mix(ch_organelle_filtered_hifi.filter { meta, fasta -> meta.dedup != 'purge_dups' })
+    }
+    ch_hifiasm_output = ch_purged.mix(ch_filtered_long.filter { meta, fasta -> meta.dedup != 'purge_dups' })
 
     // Short-read conditioning: REDUNDANS (reduce/scaffold/gap-close) -> optional Pilon.
     // Fed by the organelle-filtered short-read contigs (was ch_contigs_by_type.shortread).
@@ -111,8 +101,9 @@ workflow CONTIG_REFINEMENT {
     */
     if (capabilities.hifi && params.run_inspector_contigs) {
         ch_hifiasm_output
+            .filter { meta, fasta -> meta.hifi }
             .map { meta, fasta -> [ meta.sample, meta, fasta ] }
-            .combine( ch_hifi_reads.map { meta, fq -> [ meta.sample, fq ] }, by: 0 )
+            .combine( ch_long_reads.map { meta, fq -> [ meta.sample, fq ] }, by: 0 )
             .map { sample, meta, fasta, hifi_fastq ->
                 def correction_params = [
                     min_depth: params.inspector_contig_min_depth,
@@ -165,6 +156,8 @@ workflow CONTIG_REFINEMENT {
     assembly = ch_decontaminated_contigs
     organelle_filtered = ch_organelle_filtered
     purged = ch_purged
+    purge_stats = ch_purge_stats
+    organelle_stats = FILTER_ORGANELLE.out.filter_stats
     shortread_conditioned = ch_shortread_conditioned
     corrected = ch_corrected
     decontaminated = ch_decontaminated

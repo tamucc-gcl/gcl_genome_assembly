@@ -55,7 +55,7 @@ parser$add_argument("--busco_fallback", default = "eukaryota_odb10", help = "Con
 # the report builds unchanged on a run with chimera_detect off.
 # Passed explicitly rather than derived from the evidence paths: the evidence TSVs stage as
 # bare filenames, so a sibling .png computed from them does not exist in the task directory.
-parser$add_argument("--ran_purge_dups", default = "false", help = "Whether purge_dups ran (params.run_purge_dups)")
+parser$add_argument("--quality_flags", default = NULL, help = "Per-sample threshold findings for the main report")
 parser$add_argument("--ran_decontam",   default = "false", help = "Whether FCS decontamination ran (params.decon.run_on_contigs)")
 parser$add_argument("--pangenome_report", default = "NO_PANGENOME", help = "Pangenome report fragment markdown (or NO_PANGENOME)")
 parser$add_argument("--name_map", default = "NO_NAMEMAP", help = "Harmonization name-map TSV (assembly/old_name/new_name) or NO_NAMEMAP")
@@ -296,7 +296,7 @@ md <- c(md,
 md <- c(md,
         sec_head("assemblies"),
         "",
-        "[Main results, final assembly downloads and chromosome name maps](assembly_report.md#final-assemblies-chromosome-name-maps-and-mitogenomes). This report provides supporting measurements and methods; finalized assemblies may have chromosome-scale or fragmented structure.",
+        "[Main results, final assembly downloads and chromosome name maps](assembly_report.md#final-assemblies-and-name-maps). This report provides supporting measurements and methods; finalized assemblies may have chromosome-scale or fragmented structure.",
         ""
 )
 
@@ -335,7 +335,7 @@ if (nrow(assemblies) > 0) {
   asm_table <- asm_table %>%
     select(Sample = sample_id, `Haplotype 1` = hap1, `Haplotype 2` = hap2)
   
-  md <- c(md, "[Final assembly and mitogenome files](assembly_report.md#final-assemblies-chromosome-name-maps-and-mitogenomes)", "")
+  md <- c(md, "[Final assembly files](assembly_report.md#final-assemblies-and-name-maps)", "")
 } else {
   md <- c(md, "*No final assemblies found in manifest.*", "")
 }
@@ -961,7 +961,7 @@ if (has_visual) {
 md <- c(md,
         sec_head("visual"),
         "",
-        "[Final snail and mitogenome plots](assembly_report.md#assembly-and-mitogenome-plots) are shown together in the main report. Supporting contact maps, dotplots, ribbons and read profiles remain below.",
+        if (nrow(snail_plots)) "[Final assembly plots](assembly_report.md#assembly-plots) are in the main report." else "[Main assembly report](assembly_report.md)",
         ""
 )
 
@@ -1515,7 +1515,10 @@ sig_syn  <- nrow(dotplots) > 0 || nrow(riparian_plots) > 0
 has_teloclip <- !str_detect(basename(args$teloclip_stats), "NO_TELOCLIP") &&
                 file.exists(args$teloclip_stats) && file.size(args$teloclip_stats) > 0
 asm_set   <- if (!is.null(ri)) sort(unique(tolower(ri$assembler))) else character()
-ran_purge <- as_lgl(args$ran_purge_dups)
+# The resolved strategy accounts for row overrides and companion Illumina reads.
+ran_purge <- !is.null(ri) && any(ri$dedup == "purge_dups", na.rm=TRUE)
+ran_redundans <- "spades" %in% asm_set
+has_kmer_source <- sig_sr || sig_hifi
 ran_decon <- as_lgl(args$ran_decontam)
 
 asm_pretty <- c(hifiasm = "hifiasm", spades = "SPAdes")
@@ -1537,14 +1540,16 @@ if (!is.null(ri)) {
   if (length(inp)) narr <- paste0(narr, sprintf(" (%s)", paste(inp, collapse = ", ")))
 }
 narr <- paste0(narr, sprintf(". Genome assembly used %s.", asm_lbl))
-if (sig_sr)    narr <- paste0(narr, " Short-read contigs were reduced, scaffolded and gap-closed with Redundans.")
-if (ran_purge) narr <- paste0(narr, " Haplotypic duplication was removed with purge_dups.")
-narr <- paste0(narr, " Haploid genome size and heterozygosity were estimated from k-mer spectra (Jellyfish + GenomeScope 2).")
+if (ran_redundans) narr <- paste0(narr, " Short-read contigs were reduced, scaffolded and gap-closed with Redundans.")
+if (ran_purge) narr <- paste0(narr, " Selected assemblies were screened for redundant haplotigs with purge_dups using long-read depth and assembly self-alignments.")
+if (has_kmer_source) narr <- paste0(narr, " Haploid genome size and heterozygosity were estimated from k-mer spectra (Jellyfish + GenomeScope 2).")
 if (ran_decon) narr <- paste0(narr, " Assemblies were screened for contaminants with NCBI FCS (FCS-Adaptor and FCS-GX).")
 if (sig_hic)   narr <- paste0(narr, " Contigs were scaffolded against Hi-C data with YaHS.")
 if (sig_mito)  narr <- paste0(narr, " Organelle genomes were assembled with MitoHiFi.")
 if (sig_pmat) narr <- paste0(narr, " PMAT2 used a subset of corrected reads from the nuclear hifiasm run. Raw ONT reads used for junction checks were included in error correction and excluded from PMAT2 input. Supported paths were annotated with PGA2 (plastid) and PMGA (mitochondrion). [Organelle results](assembly_report.md#organelle-results).")
-narr <- paste0(narr, " Assembly quality was assessed with BUSCO (per-sample lineage; see section 2), Merqury (consensus QV and k-mer completeness) and QUAST (contiguity), with read coverage from minimap2/SAMtools alignments; telomeric repeats were surveyed with tidk.")
+narr <- paste0(narr, " BUSCO assessed lineage completeness and QUAST measured contiguity.",
+    if (has_kmer_source) " Merqury assessed consensus QV and k-mer completeness for samples with HiFi or shotgun reads.",
+    " Read coverage was calculated from minimap2 alignments with SAMtools. Telomeric repeats were surveyed with tidk.")
 if (has_teloclip) narr <- paste0(narr, " Scaffold ends were extended into telomeric repeats with teloclip.")
 if (has_chimera) narr <- paste0(narr, " Assemblies were screened against their cohort for chromosome-scale transitions. The linked misassembly report combines read continuity, chromosome comparisons and contact evidence; manual cuts are source-bound and audited.")
 if (sig_syn)   narr <- paste0(narr, " Synteny was visualised from minimap2 alignments (gggenomes).")
@@ -1585,12 +1590,13 @@ refs <- c(
 keys <- "pipeline"
 if (sig_hifi || "hifiasm" %in% asm_set) keys <- c(keys, "hifiasm")
 if ("spades" %in% asm_set)              keys <- c(keys, "spades")
-if (sig_sr)                             keys <- c(keys, "redundans")
+if (ran_redundans)                      keys <- c(keys, "redundans")
 if (ran_purge)                          keys <- c(keys, "purge")
 if (ran_decon)                          keys <- c(keys, "fcs")
 if (sig_hic)                            keys <- c(keys, "yahs")
 if (sig_mito)                           keys <- c(keys, "mitohifi")
-keys <- c(keys, "jellyfish", "genomescope", "busco", "merqury", "quast", "minimap2", "samtools", "tidk", "multiqc")
+if (has_kmer_source) keys <- c(keys, "jellyfish", "genomescope", "merqury")
+keys <- c(keys, "busco", "quast", "minimap2", "samtools", "tidk", "multiqc")
 if (has_teloclip)                       keys <- c(keys, "teloclip")
 if (sig_syn)                            keys <- c(keys, "gggenomes")
 if (has_pangenome) keys <- c(keys, "cactus", "minigraph", "vg", "odgi", "panacus", "vcflib", "bcftools", "ape")
@@ -1643,5 +1649,11 @@ md <- c(md, "---", "",
         sprintf("*Report generated on %s by the Genome Assembly Pipeline.*",
                 format(Sys.time(), "%Y-%m-%d %H:%M:%S")))
 
+if (!is.null(args$quality_flags)) {
+  flags_out <- if (exists("verdict", inherits=FALSE)) {
+    verdict %>% filter(nzchar(flags)) %>% select(sample_id, flags)
+  } else tibble(sample_id=character(), flags=character())
+  write_tsv(flags_out, args$quality_flags)
+}
 writeLines(md, args$output)
 message(sprintf("Report written to: %s (%d lines)", args$output, length(md)))

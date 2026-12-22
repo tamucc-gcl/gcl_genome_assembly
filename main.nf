@@ -411,7 +411,14 @@ workflow {
     ========================================================================================
     */
     
-    READ_PREPARATION(ch_input, ch_ploidy_by_sample, capabilities)
+    // External purging is downstream of ONT assembly and PMAT. Keep the
+    // original unpurged metadata for their task hashes, even on a purge trial.
+    def ontPurges = validated_inputs.samples.findAll { m, r -> m.ont && m.dedup == 'purge_dups' }
+        .collect { m, r -> m.sample }.toSet()
+    ch_prep_input = ch_input.map { m, reads ->
+        tuple(ontPurges.contains(m.sample) ? m + [dedup:'none'] : m, reads)
+    }
+    READ_PREPARATION(ch_prep_input, ch_ploidy_by_sample, capabilities)
     ch_reads_all = READ_PREPARATION.out.reads
     ch_qc_reads = READ_PREPARATION.out.qc_reads
     ch_shortread_reads = READ_PREPARATION.out.shortread
@@ -447,7 +454,8 @@ workflow {
     // Fork sample-level assembly into per-hap contigs: diploid -> hap1+hap2, haploid/spades -> one primary.
     CONTIG_ASSEMBLY.out.assemblies
         .flatMap { meta, fastas ->
-            def hmetas = forkHaplotypeMeta(meta)           // [hap1, hap2]  or  [primary]
+            def strategy = ontPurges.contains(meta.sample) ? meta + [dedup:'purge_dups'] : meta
+            def hmetas = forkHaplotypeMeta(strategy)           // [hap1, hap2]  or  [primary]
             def fs = (fastas instanceof List) ? fastas.sort { it.name } : [fastas]
             if (fs.size() != hmetas.size()) error "${meta.sample}: expected ${hmetas.size()} assembly files, received ${fs.size()}"
             [hmetas, fs].transpose().collect { hm, fa -> tuple(hm, fa) }
@@ -468,7 +476,7 @@ workflow {
     // one sample can't stall the rest. An empty bait list means the sample produced no
     // organelle: those bypass FILTER_ORGANELLE untouched, so a failed organelle assembly
     // still can't drop a whole nuclear assembly.
-    CONTIG_REFINEMENT(ch_contigs, ORGANELLE.out.baits, READ_PREPARATION.out.hifi,
+    CONTIG_REFINEMENT(ch_contigs, ORGANELLE.out.baits, READ_PREPARATION.out.long_reads,
         ch_shortread_reads, ch_gxdb_dir, capabilities)
     ch_decontaminated_contigs = CONTIG_REFINEMENT.out.assembly
     ch_organelle_filtered = CONTIG_REFINEMENT.out.organelle_filtered
@@ -938,7 +946,8 @@ workflow {
         MAIN_REPORTING(ASSEMBLY_ELIGIBILITY.out.manifest,ch_input_status,
             FINALIZE_ASSEMBLY.out.name_map,REPORT_PAINTINGS.out.blocks,ch_qc_metrics,
             CHIMERA.out.decisions,CHIMERA.out.verifications,PANGENOME.out.report.mix(PANGENOME.out.summary,PANGENOME.out.manifest),
-            ch_detailed_report,ch_viz_dotplot,ch_viz_riparian,ch_final_contact_maps,
+            ch_detailed_report,CONTIG_REFINEMENT.out.purge_stats,CONTIG_REFINEMENT.out.organelle_stats,
+            ch_viz_dotplot,ch_viz_riparian,ch_final_contact_maps,
             qc_on ? QC_PHASE.out.final_mapping : Channel.empty(),
             ORGANELLE.out.circular_map,ORGANELLE.out.stats,ORGANELLE.out.annotation,ORGANELLE.out.recovery_status,
             ORGANELLE.out.plant_reports,

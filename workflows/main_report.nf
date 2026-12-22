@@ -39,6 +39,8 @@ workflow MAIN_REPORTING {
     verifications
     graph_reports
     detailed_report
+    purge_stats
+    organelle_filter_stats
     dotplots
     ribbons
     contacts
@@ -80,7 +82,14 @@ workflow MAIN_REPORTING {
         def entry=artifact('contamination',stage,stage=='overview' ? "overview/decontam/contamination_report.md" : "assembly/${stage}/decontam/contamination_report.md")
         if(stage!='overview') entry.content=md.parent.resolve('report/cohort_summary.tsv').text
         entry
-    }).mix(detailed_report.map { md -> artifact('assembly_details','run',md.name) })
+    }).mix(detailed_report.map { md, flags ->
+        artifact('assembly_details','run',md.name) + [content:flags.text]
+    }).mix(purge_stats.map { m, stats ->
+        artifact('purge_summary',m.id,"assembly/contig/purge_dups/${stats.name}") + [content:stats.text]
+    }).mix(organelle_filter_stats.map { m, stats ->
+        artifact('organelle_filter',m.id,"assembly/contig/organelle_filtered/${stats.name}") +
+            [content:stats.readLines().take(2).join('\n')+'\n']
+    })
       .mix(dotplots.map { a,b,p -> artifact('dotplot',"${a} / ${b}","pairwise_alignments/${p.name}") })
       .mix(ribbons.map { a,b,p -> artifact('ribbon',"${a} / ${b}","pairwise_alignments/${p.name}") })
       .mix(contacts.flatMap { m,stage,files -> (files instanceof List ? files : [files]).collect { p ->

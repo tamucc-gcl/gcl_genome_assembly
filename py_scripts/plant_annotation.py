@@ -246,7 +246,19 @@ def report(sample,species,reference,compare):
         if tag=='mt' and stats['nad7']!='annotated':
             review.append('nad7 was not detected')
         if tag=='pt' and qc['warnings']:
-            review.append(f"{len(qc['warnings'])} PGA2 warnings")
+            omitted=[]
+            for warning in qc['warnings']:
+                match=re.search(r'Warning:\s*(\S+).*?has not been annotated(?: due to (.*?))?[!.]*$',warning,re.I)
+                if match:
+                    gene, reason=match.groups()
+                    omitted.append(gene + (f' ({reason})' if reason else ''))
+            if omitted:
+                review.append('PGA2 omitted ' + ', '.join(omitted))
+                details+=['**Omitted from the plastome annotation**','',', '.join(omitted),'']
+            other=len(qc['warnings'])-len(omitted)
+            if other:
+                review.append(f"{other} additional PGA2 warning{'s' if other!=1 else ''}" if omitted
+                              else f"{other} PGA2 warning{'s' if other!=1 else ''}")
         if compare and tag not in aligned:
             review.append('Illumina comparison unavailable')
         entry['review']='. '.join(review)

@@ -29,7 +29,7 @@ FASTQ goes directly to hifiasm. QC thresholds never select assembly reads.
 
 - Assembly files are under `assembly/contig/hifiasm/` and `assembly/final/`.
   FCS retains the usual pipeline settings. ONT bypasses Inspector, gap filling,
-  telomere extension, external deduplication and polishing.
+  telomere extension and polishing.
 - Depth uses ONT reads with minimap2 `map-ont`. Matched paired shotgun reads
   feed GenomeScope and Merqury. Without a pair those two measurements are
   unavailable. A size supplied for the read report only affects nominal depth.
@@ -37,6 +37,42 @@ FASTQ goes directly to hifiasm. QC thresholds never select assembly reads.
   `--run_ont_qc false` to skip the raw-read scan and its reports.
 - Chimera detection is off for runs containing ONT. Use a separate supported
   run for reviewed cuts, PSMC or pangenome work. See [future work](future-work.md).
+
+## Optional haplotig purging
+
+External `purge_dups` is off by default. Hifiasm's own purging settings are
+independent. Set `dedup=purge_dups` in a sample row to opt in, or use
+`--run_purge_dups true` for long-read rows with no explicit strategy.
+A row with `dedup=none` takes precedence. The global `--dedup` setting, if
+specified, takes precedence over the boolean switch for rows with a blank
+`dedup` field. Short-read assemblies do not support `purge_dups`.
+
+Each selected primary assembly or haplotype is processed separately after
+organelle filtering and before FCS. The pipeline maps the original ONT reads
+with minimap2 `map-ont` or HiFi reads with `map-hifi`. It estimates depth
+cutoffs with pbcstat and calcuts, combines depth with assembly self-alignment,
+and runs `get_seqs -e` on candidate intervals. With no candidates the input
+FASTA passes through unchanged. Changing the ONT purge option alone allows
+Nextflow to reuse the original hifiasm run with `-resume`.
+
+Use `--qc_mode all_stages` for a comparison. Check the organelle-filtered
+stage (or initial assembly if filtering was bypassed) against `ctg.purged`.
+Check retained span, single-copy and duplicated BUSCOs, k-mer completeness
+and QV together. A decrease in duplicated BUSCOs can also reflect loss of
+real gene copies. Check the depth histogram and automatic cutoffs before
+accepting a purged assembly.
+
+- `assembly/contig/purge_dups/` contains each assembly's depth histogram
+  (`.PB.stat`), cutoffs, candidate BED, purged and haplotig FASTAs, log and
+  `.purge_summary.tsv`. The BED and haplotig FASTA may be empty. Sequence
+  counts and net bp removed come from the actual FASTAs.
+- `qc/assembly/merqury/<stage>/<sample>/spectra/` contains copy-number
+  histograms and plots when k-mer QC is available.
+- `assembly/contig/organelle_filtered/*.organelle_filter_stats.tsv` reports
+  both the largest qualifying single alignment and the union of reported
+  query intervals passing the identity threshold. Unaligned bases may include
+  repeats or sequence crossing a reference boundary. Only a single hit
+  meeting both thresholds triggers whole-contig removal.
 
 ## Plant organelles
 

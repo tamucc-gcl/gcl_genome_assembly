@@ -359,6 +359,8 @@ if(nrow(qc)>0) {
     if(!has_names) grid <- grid |> select(-`Chromosome-assigned (%)`)
     md <- c(md,'## Assembly quality','',
         if(has_pairs) 'Paired values show hap1 / hap2. K-mer completeness shows the combined diploid percentage followed by the two individual percentages.',
+        if(any(assemblies$haplotype=='primary') && any(q$metric=='kmer_completeness'))
+            'For a primary assembly, a diploid read set can contain alternative alleles absent from the assembly. K-mer completeness measures the fraction of reliable read k-mers represented, not the fraction of genomic bases recovered.',
         if(has_names) 'Chromosome-assigned percentage uses final chromosome names.',
         if(!has_pairs) 'Each primary assembly has one set of measurements. N50 uses the final sequence lengths reported by QUAST.',
         '',md_table(grid),'',
@@ -670,7 +672,7 @@ mitogenomes <- artifacts |> filter(type=='organelle_annotation',str_detect(path,
     group_by(id) |> summarise(Mitogenome=paste(link('GenBank',path),collapse=' · '),.groups='drop')
 if(nrow(mitogenomes)>0) downloads <- downloads |> left_join(mitogenomes,by=c('Individual'='id')) |>
     mutate(Mitogenome=replace_na(Mitogenome,'Not available'))
-downloads_md <- c(if(nrow(mitogenomes)) '## Final assemblies, name maps and mitogenomes' else '## Final assemblies and name maps','',md_table(downloads),'')
+downloads_md <- c('## Final assemblies and name maps','',md_table(downloads),'')
 
 # Embed existing final figures directly; their evidence and renderers are unchanged.
 snails <- artifacts |> filter(type=='snail') |> inner_join(assemblies |> select(id,sample,haplotype),by='id')
@@ -690,7 +692,7 @@ if(nrow(snails)>0 || nrow(mito_maps)>0) {
         figures <- figures |> left_join(figure_mito,by=c('Individual'='id'))
     }
     figures <- figures |> mutate(across(everything(),function(x) replace_na(x,'Not available')))
-    md <- c(md,if(nrow(mito_maps)) '## Assembly and mitogenome plots' else '## Assembly plots','',
+    md <- c(md,'## Assembly plots','',
         'Snail plots summarize sequence lengths, base composition and BUSCO results.',
         if(nrow(mito_maps)) 'Mitogenome maps show annotated features. A circular drawing alone does not establish circularity.',
         'Select a figure to open it at full size.','',md_table(figures),'')
@@ -858,11 +860,42 @@ if(nrow(recovery)>0) {
     if(nrow(organelle)==0 || any(recovery_table$Status=='no recovery')) md <- c(md,md_table(recovery_table),'')
     md <- c(md,link('All recovery outcomes','reports/main/evidence_index.md#organelle-recovery'),'')
 }
+# Current task summaries are available even with final-only QC.
+refinement <- function(kind) {
+    entries <- artifacts |> filter(type==kind)
+    map2_dfr(entries$content,entries$path,function(text,path) {
+        row <- read_tsv(I(text),col_types=cols(.default=col_character()),show_col_types=FALSE)
+        if(nrow(row)!=1) stop('Expected one assembly summary in ',path)
+        row |> mutate(source_path=path)
+    })
+}
+purge_rows <- refinement('purge_summary')
+filter_rows <- refinement('organelle_filter')
+if(nrow(purge_rows) || nrow(filter_rows)) md <- c(md,'## Contig filtering','')
+if(nrow(filter_rows)) {
+    filter_table <- filter_rows |> transmute(Assembly=haplotype_id,
+        'Contigs removed'=organelle_contigs_removed,'Removed bp'=organelle_total_bp,
+        'Unaligned bp'=unaligned_bp, Evidence=link('Alignments',source_path))
+    md <- c(md,'### Organelle filtering','',md_table(filter_table),'',
+        'Removal requires a single qualifying alignment. Unaligned bp counts bases on removed contigs outside the union of all reported organelle alignments meeting the identity cutoff. Overlaps count once. Repeats and reference boundaries can leave organelle sequence unaligned.','')
+}
+if(nrow(purge_rows)) {
+    purge_table <- purge_rows |> transmute(Assembly=assembly,Mapping=preset,
+        'Input sequences'=input_records,'Retained sequences'=retained_records,
+        'Net bp removed'=net_removed_bp,'Haplotig bp'=haplotig_bp,
+        Evidence=paste(link('Summary',source_path),
+            link('Depth',sub('purge_summary.tsv$','PB.stat',source_path)),
+            link('Cutoffs',sub('purge_summary.tsv$','cutoffs',source_path)),
+            if_else(as.numeric(candidate_intervals)>0,link('Candidates',sub('purge_summary.tsv$','dups.bed',source_path)),'No candidates'),
+            sep=' · '))
+    md <- c(md,'### External haplotig purging','',md_table(purge_table),'',
+        'Candidate intervals come from purge_dups. Net bp removed compares FASTA lengths before and after end trimming with get_seqs. Compare stage QC for changes in completeness and duplication.','')
+}
 legacy <- artifacts |> filter(type=='assembly_details')
 if(nrow(legacy)>0) md <- c(md,link('Detailed assembly, organelle, telomere and stage QC report',legacy$path[[1]]),'')
 index <- c('# Evidence and detailed reports','',
     'Only artifacts supplied by this invocation are listed. Coordinate stages and measurement definitions remain with their evidence reports.','')
-themes <- list('Assembly quality'=c('interactive_qc','snail','stage_qc'),
+themes <- list('Assembly quality'=c('interactive_qc','snail','stage_qc','organelle_filter','purge_summary'),
     'Chromosome structure and comparisons'=c('dotplot','ribbon','contact_map','telomere_extension','chimera_registry'),
     'Organelle assemblies'=c('organelle','plant_organelles','organelle_annotation','annotation_counts','annotation_loci','organelle_stats','organelle_recovery'),
     'Pangenome'=c('pangenome','pangenome_summary','pangenome_measurements','graph_review_rows','graph_review_audit'),
@@ -993,6 +1026,15 @@ attention <- attention |> mutate(Priority=case_when(
 finding <- function(area,item,issue,details,assembly=NA_character_,priority=priorities[2]) {
     attention <<- bind_rows(attention,tibble(Area=area,Item=item,Issue=issue,
         Details=details,Assembly=assembly,Priority=priority))
+}
+# Reuse the detailed verdict including combined diploid k-mer metrics.
+quality_reviews <- tibble(sample_id=character(),flags=character())
+if(nrow(legacy) && !is.na(legacy$content[[1]]) && nzchar(legacy$content[[1]])) {
+    quality_reviews <- read_tsv(I(legacy$content[[1]]),col_types=cols(.default=col_character()),show_col_types=FALSE)
+    for(i in seq_len(nrow(quality_reviews))) {
+        finding('Assembly quality',quality_reviews$sample_id[i],quality_reviews$flags[i],
+                link('Review thresholds',legacy$path[[1]]))
+    }
 }
 if(isTRUE(spec$run$graph_enabled)) for(cohort in elig$cohorts) {
     reasons <- chars(cohort$reasons)
@@ -1136,6 +1178,9 @@ matrix_rows <- map_dfr(seq_len(nrow(assemblies)),function(i) {
         'Off'
     }
     cells <- map_chr(domains,check)
+    if(cells['Quality']=='OK') {
+        cells['Quality'] <- if(a$sample %in% quality_reviews$sample_id) 'Review' else 'Present'
+    }
     if(isFALSE(spec$run$chimera_enabled)) cells['Chimeras'] <- 'Off'
     if(nrow(registry) && !isFALSE(spec$run$chimera_enabled) && id %in% coverage$assembly[coverage$assessment_status=='no_chromosome_scope']) cells['Chimeras'] <- 'N/A'
     paths <- graph_records[[as.character(a$taxid)]]
@@ -1161,6 +1206,7 @@ if(!has_names && !any(matrix_rows$Painting %in% c('Action','Review','Note','?'))
 section_targets <- paste0('#',str_replace_all(tolower(sub('^## ','',md[startsWith(md,'## ')])),' ','-'))
 for(column in intersect(names(targets),names(display))) for(i in which(display[[column]] %in% c('Action','Review','Note'))) {
     target <- targets[[column]]
+    if(column=='Quality' && display[[column]][i]=='Review') target <- legacy$path[[1]]
     if(column=='Chimeras' && display[[column]][i]=='Review') target <- 'reports/main/assessment_coverage.md'
     if(display[[column]][i]=='Action' && column!='Chimeras') target <- 'reports/main/report_completeness.md'
     if(column=='Final FCS' && display[[column]][i]=='Action') target <- 'reports/main/evidence_index.md'
@@ -1180,7 +1226,7 @@ if(any(attention$Area=='Pangenome graph')) section <- c(section,
     'Graph ratios compare CLIP path traversal with input length. They do not measure missing DNA or imply an assembly edit.','')
 section <- c(section,link('All individual findings','reports/main/needs_attention.tsv'),'',
     '### Assembly checks','',md_table(display),'',
-    'OK means the available checks raised no flag. Off means disabled, N/A means outside scope and ? means unavailable. Read support includes zero-depth records.','',
+    'Quality shows Present when required outputs are available and Review when a configured sample threshold is flagged. Paired assemblies share the sample verdict. OK means the other available checks raised no flag. Off means disabled, N/A means outside scope and ? means unavailable. Read support includes zero-depth records.','',
     link('Assembly checks table','reports/main/review_matrix.tsv'),'')
 # Describe measurements without treating within-cohort variation as failure.
 comparison <- assemblies |> select(Assembly=id,sample_id=sample,haplotype) |>

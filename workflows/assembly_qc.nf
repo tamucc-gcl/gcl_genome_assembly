@@ -73,7 +73,7 @@ workflow ASSEMBLY_QC {
         .join( meryl_db.map { meta, db -> tuple(meta.sample, db) } )
         .set { ch_merqury_input }   // (sample_id, [fastas], db)
 
-    MERQURY(ch_merqury_input)
+    MERQURY(ch_merqury_input, qc_label)
 
     /*
     ========================================================================================

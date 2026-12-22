@@ -28,7 +28,7 @@ else
 fi
 shopt -s nullglob
 files=(revision.txt check.txt nextflow-"$SLURM_JOB_ID".log slurm-"$SLURM_JOB_ID".out)
-for item in results/pipeline/pipeline_trace.txt results/depth.tsv results/assembly/contig/hifiasm/*.log; do
+for item in results/pipeline/pipeline_trace.txt results/depth.tsv results/assembly/contig/hifiasm/*.log results/assembly/contig/purge_dups/*.purge_summary.tsv; do
     if [[ -f "$item" ]]; then files+=("$item"); fi
 done
 tar -czhf ../long-read-regression-01.review.tar.gz "${files[@]}"

@@ -5,11 +5,11 @@
     Remove haplotig duplications from genome assemblies using purge_dups
     Repo location: modules/purge_dups.nf
 
-    Steps: map HiFi reads (minimap2) -> coverage (pbcstat) -> cutoffs (calcuts) ->
+    Steps: map raw long reads (minimap2) -> coverage (pbcstat) -> cutoffs (calcuts) ->
     self-alignment (minimap2) -> identify dups (purge_dups) -> purged assembly (get_seqs)
 
     Inputs:
-    - meta + assembly + hifi_reads
+    - meta + assembly + long_reads
     Outputs:
     - purged_assembly: Assembly with haplotigs removed
     - haplotigs: Removed haplotig sequences
@@ -24,15 +24,18 @@ process PURGE_DUPS {
     publishDir "${params.outdir}/assembly/contig/purge_dups", mode: params.publish_dir_mode
 
     input:
-    tuple val(meta), path(assembly), path(hifi_reads)
+    tuple val(meta), path(assembly), path(long_reads)
 
     output:
     tuple val(meta), path("${meta.id}.purged.fa"), emit: purged_assembly
     tuple val(meta), path("${meta.id}.haplotigs.fa"), emit: haplotigs
     tuple val(meta), path("${meta.id}.purge_dups.log"), emit: log
+    tuple val(meta), path("${meta.id}.purge_summary.tsv"), emit: summary
+    tuple val(meta), path("${meta.id}.PB.stat"), path("${meta.id}.cutoffs"), path("${meta.id}.dups.bed"), emit: evidence
     path "versions.tsv", emit: versions
 
     script:
+    def preset = meta.ont ? 'map-ont' : 'map-hifi'
     def minimap_threads = Math.max(1, task.cpus - 4)
     def pigz_threads = Math.min(4, task.cpus)
     """
@@ -46,8 +49,8 @@ process PURGE_DUPS {
     echo "Copying assembly to local file..." | tee -a ${meta.id}.purge_dups.log
     cp ${assembly} assembly.fa
 
-    echo "=== Step 1: Mapping HiFi reads to assembly ===" | tee -a ${meta.id}.purge_dups.log
-    minimap2 -xmap-hifi -t ${minimap_threads} assembly.fa ${hifi_reads} | \\
+    echo "=== Step 1: Mapping long reads to assembly (${preset}) ===" | tee -a ${meta.id}.purge_dups.log
+    minimap2 -x ${preset} -t ${minimap_threads} assembly.fa ${long_reads} | \\
         pigz -p ${pigz_threads} -c > aligned.paf.gz
     echo "Mapping complete" | tee -a ${meta.id}.purge_dups.log
 
@@ -56,6 +59,10 @@ process PURGE_DUPS {
 
     echo "=== Step 3: Calculating coverage cutoffs ===" | tee -a ${meta.id}.purge_dups.log
     calcuts PB.stat > cutoffs 2>> ${meta.id}.purge_dups.log
+    awk 'NF == 6 && \$1 >= 0 && \$6 > 0 { valid=1 } END { exit !valid }' cutoffs || {
+        echo 'Invalid automatic purge_dups cutoffs. Inspect PB.stat and the calcuts log.' >&2
+        exit 1
+    }
     echo "Cutoffs:" | tee -a ${meta.id}.purge_dups.log
     cat cutoffs | tee -a ${meta.id}.purge_dups.log
     echo "" | tee -a ${meta.id}.purge_dups.log
@@ -95,13 +102,18 @@ process PURGE_DUPS {
     echo "" | tee -a ${meta.id}.purge_dups.log
     echo "=== Summary ===" | tee -a ${meta.id}.purge_dups.log
 
-    orig_size=\$(awk '/^>/{if(s)print s; s=0; next} {s+=length}END{print s}' assembly.fa)
-    purged_size=\$(awk '/^>/{if(s)print s; s=0; next} {s+=length}END{print s}' purged.fa)
-    hap_size=\$(awk '/^>/{if(s)print s; s=0; next} {s+=length}END{print s+0}' hap.fa)
-
-    orig_n=\$(grep -c '^>' assembly.fa)
-    purged_n=\$(grep -c '^>' purged.fa)
-    hap_n=\$(grep -c '^>' hap.fa || echo 0)
+    fasta_stats() {
+        awk '/^>/{n++; next} {bp+=length} END {print n+0, bp+0}' "\$1"
+    }
+    test -s purged.fa && test -f hap.fa || { echo "Missing purge_dups output" >&2; exit 1; }
+    read -r orig_n orig_size < <(fasta_stats assembly.fa)
+    read -r purged_n purged_size < <(fasta_stats purged.fa)
+    read -r hap_n hap_size < <(fasta_stats hap.fa)
+    (( purged_n > 0 && purged_size > 0 && purged_size <= orig_size ))
+    printf 'assembly\\tpreset\\tinput_records\\tinput_bp\\tretained_records\\tretained_bp\\tnet_removed_bp\\thaplotig_records\\thaplotig_bp\\tcandidate_intervals\\n' > ${meta.id}.purge_summary.tsv
+    printf '%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\t%s\\n' '${meta.id}' '${preset}' \\
+        "\$orig_n" "\$orig_size" "\$purged_n" "\$purged_size" "\$((orig_size-purged_size))" \\
+        "\$hap_n" "\$hap_size" "\$(wc -l < dups.bed)" >> ${meta.id}.purge_summary.tsv
 
     echo "Original assembly size: \${orig_size}" | tee -a ${meta.id}.purge_dups.log
     echo "Purged assembly size: \${purged_size}" | tee -a ${meta.id}.purge_dups.log
@@ -114,8 +126,11 @@ process PURGE_DUPS {
     mv purged.fa ${meta.id}.purged.fa
     mv hap.fa ${meta.id}.haplotigs.fa
 
+    mv PB.stat ${meta.id}.PB.stat
+    mv cutoffs ${meta.id}.cutoffs
+    mv dups.bed ${meta.id}.dups.bed
     # Cleanup large intermediate files
-    rm -f assembly.fa aligned.paf.gz split.fa split.self.paf.gz PB.stat PB.base.cov cutoffs dups.bed
+    rm -f assembly.fa aligned.paf.gz split.fa split.self.paf.gz PB.base.cov
 
     echo "" | tee -a ${meta.id}.purge_dups.log
     echo "=== purge_dups completed successfully ===" | tee -a ${meta.id}.purge_dups.log
@@ -127,6 +142,7 @@ process PURGE_DUPS {
     touch ${meta.id}.purged.fa
     touch ${meta.id}.haplotigs.fa
     touch ${meta.id}.purge_dups.log
+    touch ${meta.id}.purge_summary.tsv ${meta.id}.PB.stat ${meta.id}.cutoffs ${meta.id}.dups.bed
     touch versions.tsv
     """
 }
