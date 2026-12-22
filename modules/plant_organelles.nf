@@ -309,4 +309,3 @@ process PLANT_SUMMARY {
     python3 $helper report --sample $sample --species '$species' --reference $ref ${compare ? '--compare' : ''}
     """
 }
-

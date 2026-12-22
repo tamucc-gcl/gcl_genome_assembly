@@ -34,12 +34,11 @@
     STRATEGY FIELD PRECEDENCE (assembler, ploidy, dedup, mito_tool):
       explicit per-row column value  >  global params.<field>  >  derived-from-data default
 
-    BEHAVIOR PRESERVATION (Phase 1):
-      - dedup default for hifiasm honors the existing params.run_purge_dups switch
-        (so a HiFi+Hi-C run with run_purge_dups=false still resolves to dedup='none').
-      - ploidy defaults to 'diploid' (=2); mito_tool defaults to 'mitohifi' when HiFi is present.
-      => the legacy 4-column sheet resolves to a meta that reproduces current behavior
-         (diploid organism, hifiasm -> ploidy=2, n_hap=2).
+    DEFAULTS:
+      - For hifiasm, params.run_purge_dups controls external purging when dedup is unset.
+      - Ploidy defaults to diploid. Without Hi-C, both HiFi and ONT default to one
+        primary assembly. Diploids with Hi-C default to two haplotypes.
+      - mito_tool defaults to mitohifi for HiFi, none for ONT and mitofinder for shotgun alone.
 
     CACHING:
       meta becomes part of each task's hash, so only stable per-sample identity/strategy fields

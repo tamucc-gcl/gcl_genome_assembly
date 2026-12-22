@@ -45,6 +45,30 @@ python3 "$pipeline/py_scripts/validate_report.py" --root "$run/results"
 The validator checks published targets. A pass cannot establish that the
 underlying scientific measurements are correct.
 
+## ONT checks
+
+Use the [ONT guide](ont-read-qc.md) to match these checks to the selected
+options. For a standalone read run, only the first check applies.
+
+1. Open `qc/ont/read_qc.md` and each sample's linked report when read QC
+   ran. Compare sample labels, read count, total bases and N50 with the input
+   summary. A missing shotgun pair leaves GenomeScope and Merqury unavailable.
+2. Compare `assembly_run_summary.md` and `assembly/final/` with the requested
+   outputs. Expect one primary assembly by default without Hi-C, or `hap1`
+   and `hap2` for `n_hap=2`. If final mapping ran, compare each
+   `bam/ont/final/<id>.reference.sha256` digest with its final FASTA.
+3. If external purging was requested, inspect the depth cutoffs and
+   `.purge_summary.tsv` in `assembly/contig/purge_dups/`. With all-stage QC,
+   compare span, BUSCO and available k-mer metrics before and after purging.
+4. For PMAT2, check `organelle/<sample>/report.md` and the selection counts
+   in `evidence/export.json` under that sample. Check junction support and
+   annotation warnings for each organelle separately. With reporting enabled,
+   open each resolved map from **Assembly plots** in `assembly_report.md`.
+   Check that unresolved paths lead to review evidence in **Organelle results**.
+5. For a reporting-only rerun, compare final FASTA checksums with the previous
+   run and confirm that unchanged assembly tasks were cached. Run the link
+   validator above after publication.
+
 ## Resume
 
 Repeat the unchanged invocation with `-resume` in the same launch directory

@@ -97,7 +97,8 @@ groups is used for junction checks. These reads participated in error
 correction but are excluded from PMAT2 input. Reads are grouped by parent
 ID when available, otherwise by read ID. To change the two fractions use
 `--pmat_correction_per_10000` and `--pmat_validation_per_10000` (defaults
-1000 and 100). These settings affect selection after correction only.
+1000 and 100). Both must be positive integers with a sum of at most 10,000.
+These settings affect selection after correction only.
 Changing the PMAT2 fraction keeps the junction reads fixed.
 See `evidence/sampling.json` for raw counts and `evidence/export.json` for
 the full export, matched reads and selected IDs absent from the export.
@@ -117,10 +118,17 @@ PGA2 annotates the plastome and PMGA annotates the mitogenome. See
 `organelle/<sample>/report.md` for the junction evidence, annotations,
 circular maps and coding features to review. The checks use the final
 GenBank features and preserve the original tool diagnostics separately.
-The Illumina comparison is off by default for ONT. With a matched pair,
-`--pmat_compare_illumina true` also compares GetOrganelle
-graphs with supported sequences. The comparison files stay under
-`evidence/illumina/` and never supply filtering sequences or edits.
+In `assembly_report.md`, **Assembly plots** displays clickable maps for
+resolved organelles alongside available snail plots. **Organelle results**
+links to the FASTA, GenBank, GFF3, map and QC report for each resolved
+organelle. For an unresolved path, follow **Review** to inspect its evidence.
+
+The Illumina comparison is off by default for ONT. With a matched shotgun
+pair, `--pmat_compare_illumina true` compares GetOrganelle graphs with
+supported PMAT2 sequences. Under `organelle/<sample>/`, look in
+`evidence/illumina/` for GetOrganelle outputs and in `evidence/comparison/`
+for `alignment.tsv`, unaligned intervals and sequence differences.
+The comparison never supplies filtering sequences or edits.
 
 ## Standalone read characterization
 
@@ -208,6 +216,11 @@ report. An unassigned GX division provides no evidence for another division.
 GenomeScope percentages refer to the multiplicity range beside each value.
 They measure separate fits over different ranges, not a confidence interval.
 Matched shotgun reads supply the k-mers. ONT reads supply mapped depth.
+
+With QC and post-assembly both enabled, the pipeline publishes final
+alignments in `bam/ont/final/`. To retain the BAMs and indexes when either
+stage is off, use `--run_final_hifi_mapping true`. The same switch controls
+both long-read platforms.
 
 With reporting, post-assembly and QC enabled, open `assembly_details.md`.
 The Merqury table links each available copy-number histogram and its line,

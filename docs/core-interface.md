@@ -27,8 +27,9 @@ The Hi-C table is optional. Relative read paths resolve against the table contai
 them, not the launch directory. Explicit CLI settings override the parameter file.
 Default values live in [nextflow.config](../nextflow.config); execution profiles
 contain site resource/storage settings and must be adapted for another cluster.
-The [default inventory](parameter-defaults.tsv) records 375 parameter declarations before profile, file or CLI overrides. The inventory includes legacy switches and does
-not guarantee that every advanced parameter is appropriate for another organism.
+The [default inventory](parameter-defaults.tsv) lists the parameters in
+`nextflow.config` before profile, file or CLI overrides. It includes legacy
+switches. Check organism-specific settings before reusing them.
 
 Use `--publish_dir_mode symlink` for symbolic links and preserve their work
 directories. The default `link` requests hard links on the same filesystem.
@@ -37,7 +38,7 @@ directories. The default `link` requests hard links on the same filesystem.
 
 The sample CSV requires `sample_id`. Supported columns include `hifi_bam`, `ont_fastq`,
 `hic_r1`, `hic_r2`, `sr_r1`, `sr_r2`, `taxid`, `species`, `ploidy`, `n_hap`, `dedup`,
-`mito_tool`, `plastid_accession` and `pmat_genome_bp`.
+`haploid_genome_size`, `mito_tool`, `plastid_accession` and `pmat_genome_bp`.
 Omit unused columns or leave them empty. Sample IDs must be unique, beginning with
 a letter/number and containing only letters, numbers, underscores, periods or hyphens.
 Mate files must occur together; the same physical read file cannot be assigned twice.
@@ -63,11 +64,29 @@ Use one long-read platform per sample. HiFi and ONT default to one primary
 assembly without Hi-C. Diploid samples with Hi-C default to two outputs.
 An explicit `n_hap` value of 1 or 2 overrides the output count independently
 of organism ploidy. See [ONT inputs and optional QC](ont-read-qc.md) for
-limits on downstream analyses. The ONT route accepts one merged FASTQ.gz.
-An optional shotgun pair from the same individual supplies k-mer QC.
-ONT with Hi-C still requires validation on real data. External haplotig purging
-defaults to off for both long-read platforms. Select `dedup=purge_dups` per row
-or use `--run_purge_dups true` for rows without a strategy.
+examples and [standalone read characterization](ont-read-qc.md#standalone-read-characterization).
+External haplotig purging defaults to off for both long-read platforms.
+Select `dedup=purge_dups` per row or use `--run_purge_dups true` for rows
+without a strategy.
+
+### ONT inputs
+
+- Supply one merged `.fastq.gz` or `.fq.gz` in `ont_fastq` and leave
+  `hifi_bam` empty. The nuclear assembly is unpolished. Without Hi-C,
+  `n_hap=2` produces two partially phased assemblies. ONT with Hi-C
+  still requires validation on real data.
+- A matched shotgun pair in `sr_r1` and `sr_r2` supplies GenomeScope and
+  Merqury k-mers. ONT reads supply mapping depth. The optional
+  `haploid_genome_size` sets nominal depth in the ONT read report.
+- ONT organelle recovery defaults to `mito_tool=none`. For plants, use
+  `mito_tool=pmat` with a versioned `plastid_accession` and either a
+  matched shotgun pair for GenomeScope or a positive integer
+  `pmat_genome_bp`. See [plant organelles](ont-read-qc.md#plant-organelles).
+- A run containing ONT skips chimera detection. Input validation rejects
+  reviewed cuts, PSMC and pangenome runs when the sheet includes ONT.
+  Use a separate sheet of supported samples for those analyses.
+
+### Other inputs
 
 Paired shotgun input alone uses the supported SPAdes/conditioning route and
 its organelle workflow. Linked-read columns are validated but no linked-read
@@ -81,7 +100,12 @@ scaffolder is supported. Shotgun + Hi-C scaffolding is not wired.
 | `run_report` | Main Markdown reporting independent of optional post-assembly work |
 | `report_chromosome_painting` | Coordinate-matched painting from the selected final linear reference |
 | `run_final_contact_maps` | Final contact plots; QC still controls final Hi-C evidence/metrics |
-| `run_final_hifi_mapping` | Final-coordinate read evidence; distinct from pre-finishing chimera mapping |
+| `run_final_hifi_mapping` | Applies to both HiFi and ONT. Final mapping runs when QC and post-assembly are both enabled. Set this switch to true to retain final mappings even when either is off. |
+| `run_ont_qc` | Scan raw ONT reads and generate read reports when QC is enabled. Defaults to true. |
+| `ont_qc_sample_size`, `ont_qc_seed` | Interactive view only. Sample 0 to 100,000 reads (default 10,000, seed 1729). Zero skips that view. |
+| `hifiasm_ont_rl_cut`, `hifiasm_ont_sc_cut` | Optional non-negative integers for hifiasm `--rl-cut` and `--sc-cut`. Omit for native defaults. |
+| `pmat_correction_per_10000`, `pmat_validation_per_10000` | Read groups per 10,000 for PMAT2 input selection and junction checks. Defaults are 1,000 and 100. |
+| `pmat_compare_illumina` | Off by default. Compare GetOrganelle graphs with supported PMAT2 sequences when matched shotgun reads are available. |
 | `chimera_detect`, `chimera_plots`, `chimera_hifi_context` | Candidate/evidence production and presentation |
 | `chimera_break` | `false` for evidence only, or an absolute reviewed TSV path; `auto` is rejected |
 | `run_post_assembly`, `run_pairwise_alignments` | Optional finalized comparison branch |
@@ -162,8 +186,11 @@ disabled sections are omitted rather than represented by empty success figures.
 | `reports/main/pangenome_<taxid>.md` | Species-level graph report when available |
 | `qc/assembly/assembly_qc_metrics.csv` | Stage-aware QC measurements; missing values remain missing |
 | `reports/assembly_qc_report.html` | Retained interactive ranking report |
+| `qc/ont/read_qc.md`, `qc/ont/<sample>/report/read_qc.html` | Cohort overview and individual ONT read summaries |
+| `bam/ont/final/`, `bam/hifi/final/` | Final read alignments, BAM indexes, reference indexes and checksums when mapping runs |
 | `contact_maps/`, `qc/hic/` | Final Hi-C maps, retention and cis/trans metrics |
 | `organelle/` | Recovery status, assemblies and available annotations/plots |
+| `organelle/<sample>/report.md` | Plant junction support, annotation review, maps and optional Illumina comparison |
 | `pangenome/<taxid>/` | Graphs, construction/representation audits and enabled summaries |
 | `provenance/` | Tool observations, dependency declarations, resolved execution context and issues |
 | `report_validation.json`, `.md` | Post-publication report/link checks; does not certify biology |

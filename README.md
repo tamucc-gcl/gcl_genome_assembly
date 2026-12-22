@@ -47,6 +47,10 @@ that input table. Keep project data, cut sheets and run outputs outside this rep
 | ONT FASTQ.gz | hifiasm in ONT mode, unpolished | Primary by default without Hi-C. Options include a matched shotgun pair for k-mer QC, [external haplotig purging](docs/ont-read-qc.md#optional-haplotig-purging) and [plant organelle recovery with PMAT2](docs/ont-read-qc.md#plant-organelles) |
 | Paired shotgun reads | SPAdes, supported conditioning | Collapsed/ploidy handling and organelle status are explicit |
 
+To check ONT read quality and yield before assembly, run the
+[standalone read workflow](docs/ont-read-qc.md#standalone-read-characterization).
+The main pipeline also includes this scan by default when assembly QC is enabled.
+
 Hi-C-only rows are explicit skips. Linked-read scaffolding and shotgun + Hi-C
 scaffolding are not supported. Phased fragmented assemblies may contribute to a
 species graph without serving as chromosome voters or reference candidates.
@@ -64,6 +68,10 @@ finishing and graph inputs consume the corrected sequences. Automatic cutting is
 
 The main report is `assembly_report.md`. It links final FASTAs/name maps, organelles,
 individual-based quality tables, chromosome structure, decisions and detailed reports.
+Under **Assembly plots**, select a snail plot or an available mitogenome or
+plastome map to open it at full size. **Organelle results** links to the
+annotated files and supporting evidence.
+
 The combined regional evidence figure and the placement-confidence figure both remain;
 per-library junction contact maps are separate. The interactive QC rankings HTML remains
 available. Disabled analyses do not create empty report sections.

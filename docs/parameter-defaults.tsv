@@ -80,6 +80,11 @@ n_hap	null
 haploid_genome_size	'auto'
 dedup	null
 mito_tool	null
+plastid_accession	null
+pmat_genome_bp	null
+pmat_correction_per_10000	1000
+pmat_validation_per_10000	100
+pmat_compare_illumina	false
 qc_flag_busco	90
 qc_flag_qv	40
 qc_flag_kmer	90
