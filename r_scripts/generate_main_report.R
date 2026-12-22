@@ -676,10 +676,24 @@ downloads_md <- c('## Final assemblies and name maps','',md_table(downloads),'')
 
 # Embed existing final figures directly; their evidence and renderers are unchanged.
 snails <- artifacts |> filter(type=='snail') |> inner_join(assemblies |> select(id,sample,haplotype),by='id')
-mito_maps <- artifacts |> filter(type=='organelle',str_detect(path,'_mito_circular\\.png$'))
+plants <- artifacts |> filter(type=='plant_organelles')
+if(nrow(plants)) {
+    plant_rows <- map2_dfr(plants$content,plants$path,function(text,report_path) {
+        x <- read_tsv(I(text),col_types=cols(.default=col_character()),show_col_types=FALSE)
+        if(nrow(x)!=2 || !setequal(x$organelle,c('mitogenome','plastome'))) stop('Incomplete plant organelle summary')
+        x |> mutate(report=report_path,base=paste0(dirname(report_path),'/',organelle,'/',sample,'_',organelle),
+                    map_path=paste0(base,'_circular.png'))
+    })
+}
+organelle_maps <- artifacts |> filter(type=='organelle',str_detect(path,'_mito_circular\\.png$')) |>
+    transmute(id,kind='mitogenome',path)
+if(nrow(plants)) {
+    organelle_maps <- bind_rows(organelle_maps,plant_rows |> filter(choice!='unresolved') |>
+        transmute(id=sample,kind=organelle,path=map_path))
+}
 thumbnail <- function(path,label) paste0('[<img src="',str_replace_all(path,' ','%20'),'" width="220" alt="',label,'" />](',str_replace_all(path,' ','%20'),')')
-if(nrow(snails)>0 || nrow(mito_maps)>0) {
-    figures <- tibble(Individual=sort(unique(c(snails$sample,mito_maps$id))))
+if(nrow(snails)>0 || nrow(organelle_maps)>0) {
+    figures <- tibble(Individual=sort(unique(c(snails$sample,organelle_maps$id))))
     if(nrow(snails)>0) {
         if(anyDuplicated(snails$id)) stop('Multiple final snail plots for an assembly')
         figure_snails <- snails |> transmute(Individual=sample,haplotype,
@@ -687,14 +701,18 @@ if(nrow(snails)>0 || nrow(mito_maps)>0) {
             pivot_wider(names_from=haplotype,values_from=Figure,names_glue='{haplotype} snail',values_fill='Not available')
         figures <- figures |> left_join(figure_snails,by='Individual')
     }
-    if(nrow(mito_maps)>0) {
-        figure_mito <- mito_maps |> group_by(id) |> summarise(`Mitogenome map`=paste(thumbnail(path,paste0(id,' mitogenome map')),collapse=' '),.groups='drop')
-        figures <- figures |> left_join(figure_mito,by=c('Individual'='id'))
+    if(nrow(organelle_maps)>0) {
+        figure_maps <- organelle_maps |> distinct(id,kind,path) |> group_by(id,kind) |>
+            summarise(Figure=paste(thumbnail(path,paste(id,kind,'map')),collapse=' '),.groups='drop') |>
+            arrange(kind,id) |>
+            mutate(kind=if_else(kind=='mitogenome','Mitogenome map','Plastome map')) |>
+            pivot_wider(names_from=kind,values_from=Figure)
+        figures <- figures |> left_join(figure_maps,by=c('Individual'='id'))
     }
     figures <- figures |> mutate(across(everything(),function(x) replace_na(x,'Not available')))
     md <- c(md,'## Assembly plots','',
-        'Snail plots summarize sequence lengths, base composition and BUSCO results.',
-        if(nrow(mito_maps)) 'Mitogenome maps show annotated features. A circular drawing alone does not establish circularity.',
+        if(nrow(snails)) 'Snail plots summarize sequence lengths, base composition and BUSCO results.',
+        if(nrow(organelle_maps)) 'Organelle maps show annotated features. A circular drawing alone does not establish circularity.',
         'Select a figure to open it at full size.','',md_table(figures),'')
 }
 graph <- artifacts |> filter(type=='pangenome')
@@ -803,20 +821,14 @@ for(type in c('stage_qc','contact_map','telomere_extension')) {
 }
 organelle <- artifacts |> filter(type=='organelle_stats')
 recovery <- artifacts |> filter(type=='organelle_recovery')
-plants <- artifacts |> filter(type=='plant_organelles')
 if(nrow(organelle)>0 || nrow(recovery)>0 || nrow(plants)>0) md <- c(md,'','## Organelle results','')
 if(nrow(plants)) {
-    plant_rows <- map2_dfr(plants$content,plants$path,function(text,report_path) {
-        x <- read_tsv(I(text),col_types=cols(.default=col_character()),show_col_types=FALSE)
-        if(nrow(x)!=2 || !setequal(x$organelle,c('mitogenome','plastome'))) stop('Incomplete plant organelle summary')
-        x |> mutate(report=report_path,base=paste0(dirname(report_path),'/',organelle,'/',sample,'_',organelle))
-    })
     plant_table <- plant_rows |> transmute(Individual=sample,Organelle=organelle,
         `Length (bp)`=bp,`Supported windows`=if_else(choice=='unresolved','Unresolved',windows),
         `Closure reads`=closing_reads,CDS,tRNA,rRNA,
         Files=if_else(choice=='unresolved',link('Review',report),
             paste(link('FASTA',paste0(base,'.fasta')),link('GenBank',paste0(base,'.gb')),
-                  link('GFF3',paste0(base,'.gff3')),link('Map',paste0(base,'_circular.png')),link('QC',report),sep=' · ')))
+                  link('GFF3',paste0(base,'.gff3')),link('Map',map_path),link('QC',report),sep=' · ')))
     md <- c(md,'### Plant organelles from ONT reads','',md_table(plant_table),'',
         'Each selected path has exclusive read support at every tested window. Multiple joins can share a window. Closure reads span the final join. Counts include repeated features.','')
 }
