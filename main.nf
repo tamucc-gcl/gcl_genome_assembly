@@ -919,6 +919,7 @@ workflow {
         ch_viz_tidk,
         ch_qc_metrics,
         ch_qc_plots,
+        QC_PHASE.out.spectra,
         ch_qc_report_html,
         ORGANELLE.out.annotation,
         ORGANELLE.out.stats,

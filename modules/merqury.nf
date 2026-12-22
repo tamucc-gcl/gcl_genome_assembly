@@ -21,7 +21,7 @@ process MERQURY {
     val qc_label
 
     output:
-    path "spectra/*", emit: spectra
+    tuple val(sample_id), val(qc_label), path("spectra/*"), emit: spectra
     tuple val(sample_id), path("${sample_id}_merqury"), emit: results
     path "versions.tsv", emit: versions
 

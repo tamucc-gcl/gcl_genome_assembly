@@ -53,8 +53,10 @@ species graph without serving as chromosome voters or reference candidates.
 
 ## Evidence, review and reports
 
-The first pass produces an editable **unselected** review TSV and Markdown evidence
-reports. To make a cut, copy the TSV outside generated output, review the evidence,
+For supported HiFi runs with chimera detection enabled, the first pass produces
+an editable **unselected** review TSV and Markdown evidence reports. Runs with
+ONT inputs skip chimera review. To make a cut on a supported assembly, copy
+the TSV outside generated output, review the evidence,
 provide exact original-scaffold coordinates and reviewer/reason fields, then resume
 with `--chimera_break /absolute/path/reviewed.tsv`. Undetected manual cuts are allowed.
 The cutter validates the source fingerprint and verifies exact sequence reconstruction;
@@ -69,10 +71,17 @@ available. Disabled analyses do not create empty report sections.
 The **Needs attention** section groups outstanding decisions, review recommendations
 and observations. Its counts refer to grouped findings. Individual entries are in
 `reports/main/needs_attention.tsv` and per-assembly statuses in `reports/main/review_matrix.tsv`.
-An OK cell means the configured checks returned no flag. Quality and Hi-C checks
-measure output availability. Compare the underlying measurements within species
+An OK cell means the configured checks returned no flag. Quality shows Review when a
+configured threshold is flagged. Hi-C checks measure output availability.
+Compare the underlying measurements within species
 and read types. Earlier FCS recommendations and final audit findings are separate.
 Off, N/A and ? indicate disabled, out of scope and unavailable checks respectively.
+
+For the detailed report, enable `--run_post_assembly true` and keep QC and
+reporting enabled. Open `assembly_details.md` for Merqury copy-number spectra
+when available and telomere evidence from finalized sequences. A positive
+single window counts once as unresolved. Lengths come from the FASTA index.
+See [reading assembly QC](docs/ont-read-qc.md#reading-assembly-qc).
 
 ## Default and optional analyses
 

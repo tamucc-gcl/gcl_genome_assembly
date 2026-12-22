@@ -10,7 +10,7 @@
     workflow body's source text as a String constant).
 
     Purely terminal: it consumes already-produced upstream channels, builds the report
-    manifest + provenance TSVs, and calls SUMMARY_REPORT. It emits nothing.
+    manifest + provenance TSVs, and emits the detailed report and quality flags.
 
     Every `take:` below is a channel that was a bare `ch_*` variable or a `PROCESS.out.*`
     reference in main.nf; the process that produces it stays invoked in main and its
@@ -68,6 +68,7 @@ workflow REPORTING {
     ch_tidk_plot                   //  FINAL_VIZ.out.tidk_plot             tuple(id, svg)
     ch_compiled_metrics            //  COMPILE_FINAL_QC.out.metrics        path (also SUMMARY_REPORT arg 2)
     ch_compiled_plots              //  COMPILE_FINAL_QC.out.plots          path(s)
+    ch_spectra                    //  tuple(sample, qc_label, published spectrum files)
     ch_assembly_report_html        //  ASSEMBLY_REPORT.out.report_html     path
     ch_organelle_annotation        //  ORGANELLE.out.annotation            tuple(meta, gb)
     ch_organelle_stats             //  ORGANELLE.out.stats                 tuple(meta, tsv) (used twice)
@@ -77,7 +78,7 @@ workflow REPORTING {
     ch_sample_identity             //  per-sample taxonomy side-channel    tuple(sample, tax)
     ch_input                       //  parsed sample sheet                 tuple(meta, reads)
     ch_ploidy_by_sample            //  per-sample ploidy side-channel      tuple(sample, ploidy)
-    ch_telomere_for_report         //  FINAL_VIZ.out.telomere_summary
+    ch_telomere_for_report         //  tuple(summary, per-sequence detail)
     ch_pairwise_summary            //  FINAL_VIZ.out.pairwise_summary
     ch_teloclip_stats_for_report   //  COLLECT_TELOCLIP_STATS.out.stats | NO_TELOCLIP
     ch_pangenome_report            //  PANGENOME.out.report | NO_PANGENOME
@@ -176,6 +177,13 @@ workflow REPORTING {
             "qc_plot\t.\t.\t${png.name}\tqc/assembly"
         }
 
+    // Only link outputs of this run, including paired and combined spectra.
+    ch_manifest_spectra = ch_spectra.flatMap { sample, stage, files ->
+        [files].flatten().collect { f ->
+            "merqury\t${sample}\t${stage}\t${f.name}\tqc/assembly/merqury/${stage}/${sample}/spectra"
+        }
+    }
+
     // ---- Interactive HTML report from ASSEMBLY_REPORT ----
     // publishDir: ${params.outdir}/reports
     ch_manifest_assembly_report = ch_assembly_report_html
@@ -210,6 +218,7 @@ workflow REPORTING {
         .mix(ch_manifest_riparian)
         .mix(ch_manifest_compiled_csv)
         .mix(ch_manifest_qc_plots)
+        .mix(ch_manifest_spectra)
         .mix(ch_manifest_genomescope)
         .mix(ch_manifest_assembly_report)
         .mix(ch_manifest_mito_gb)

@@ -1142,6 +1142,39 @@ if (!is.null(qc_data) && nrow(qc_data) > 0) {
   md <- c(md, sec_head("stages"), "",
     if (n_stages > 1) "[Signed changes between measured stages, with units and stage definitions](reports/main/assembly_stage_changes.md)" else character(), "")
 
+  spectra <- manifest %>% filter(type == "merqury")
+  if (nrow(spectra)) {
+    # Keep every file attached to its actual spectrum, including combined haplotypes.
+    stages <- c("final", "contig", "contig_organelle_filtered", "contig_purged",
+                "contig_corrected", "contig_decontam", "scaffold", "scaffold_corrected",
+                "scaffold_decontam", "scaffold_round2", "chimera_broken", "gap_filled", "teloclip_extended")
+    links <- spectra %>%
+      mutate(
+        prefix = sub("[.]spectra-cn[.].*$", "", filename),
+        variant = sub("^.*[.]spectra-cn[.]", "", filename),
+        label = recode(variant, "ln.png" = "Line", "fl.png" = "Filled",
+                       "st.png" = "Stacked", "hist" = "Histogram", .default = variant),
+        target = sprintf("[%s](%s)", label, rel_path(subdir, filename))
+      ) %>%
+      arrange(match(label, c("Line", "Filled", "Stacked", "Histogram")), filename) %>%
+      group_by(id, id2, prefix) %>%
+      summarise(Files = paste(target, collapse = " · "), .groups = "drop") %>%
+      arrange(match(id2, stages), id2, id, prefix) %>%
+      transmute(Sample = id, Stage = str_replace_all(id2, "_", " "),
+                Spectrum = case_when(
+                  paste0(id, "_primary") %in% all_hap_ids ~ "Primary",
+                  prefix == id ~ "Combined",
+                  TRUE ~ prefix
+                ), Files)
+    md <- c(md, "### Merqury copy-number spectra", "",
+            "The horizontal axis shows k-mer multiplicity in the reads. The colours show how many times those k-mers occur in the assembly. Read-only k-mers are absent from the assembly.", "",
+            if (any(links$Stage == "final")) make_markdown_table(filter(links, Stage == "final")), "")
+    earlier <- filter(links, Stage != "final")
+    if (nrow(earlier)) {
+      md <- c(md, make_collapsible(make_markdown_table(earlier), "Earlier assembly stages"))
+    }
+  }
+
   if (n_stages > 1) {
     plot_lines <- character()
 
@@ -1256,7 +1289,7 @@ if (sec_n("mito") %in% seq_along(.sec_present)) {
 
 if (!is.na(sec_n("telomere"))) {
 md <- c(md, sec_head("telomere"), "",
-  "Telomere detection uses finalized assemblies and their final scaffold names. TIDK-derived lengths below are window spans, not exact FASTA lengths; use the main report inventory for exact sequence lengths. Teloclip extension statistics describe the preceding finishing operation, not additional final sequence.", "")
+  "Sequence names and lengths come from the final FASTA index. Teloclip extension statistics describe the preceding finishing step.", "")
 
 # ---- 6a: Teloclip extension summary ----
 teloclip_path <- args$teloclip_stats
@@ -1364,62 +1397,32 @@ has_telo <- !str_detect(basename(telo_path), "NO_TELOMERES") &&
   file.exists(telo_path) && file.size(telo_path) > 0
 
 if (has_telo) {
-  telo_data <- tryCatch(read_tsv(telo_path, show_col_types = FALSE), error = function(e) NULL)
-  if (!is.null(telo_data) && nrow(telo_data) > 0) {
-    md <- c(md,
-            "#### Telomere Presence Summary (tidk)", "",
-            "Telomeric repeat detection across scaffold ends using",
-            "[tidk](https://github.com/tolkit/telomeric-identifier).", ""
-    )
-    
+  telo_data <- read_tsv(telo_path, show_col_types = FALSE)
+  if (nrow(telo_data)) {
+    md <- c(md, "#### Telomere evidence (tidk)", "",
+            sprintf("An end window is positive with at least %s repeats summed across strands. A sequence counts under **Both** only if its first and last windows are distinct and positive.",
+                    paste(unique(telo_data$min_repeats), collapse = ", ")),
+            "A single positive window covering a whole sequence counts as **Unresolved**. It contributes to the percentage with repeat evidence. End-window repeats alone cannot establish chromosome completeness.", "",
+            "[Summary](telomeres/all_telomere_summaries.tsv) · [All sequences](telomeres/all_telomeres.tsv)", "")
     telo_display <- telo_data %>%
-      mutate(
-        total_length = scales::comma(as.numeric(total_length)),
-        pct_with_telomere = paste0(pct_with_telomere, "%")
-      ) %>%
-      rename(
-        Haplotype = haplotype_id,
-        Scaffolds = scaffolds,
-        `Window-derived span` = total_length,
-        `5' Telo` = telomere_5prime,
-        `3' Telo` = telomere_3prime,
-        Both = telomere_both,
-        `5' Only` = telomere_5prime_only,
-        `3' Only` = telomere_3prime_only,
-        None = telomere_none,
-        `% with Telomere` = pct_with_telomere
-      )
-    
+      transmute(Assembly = haplotype_id, Sequences = scaffolds,
+                `Length (bp)` = scales::comma(as.numeric(total_length), accuracy = 1),
+                `5' only` = telomere_5prime_only, `3' only` = telomere_3prime_only,
+                Both = telomere_both, Unresolved = telomere_unresolved,
+                None = telomere_none, `With repeats (%)` = sprintf("%.2f", pct_with_telomere))
     md <- c(md, make_markdown_table(telo_display), "")
-    
-    # Per-scaffold detail in collapsible
-    telo_detail_path <- file.path(dirname(telo_path), "all_telomeres.tsv")
-    if (file.exists(telo_detail_path) && file.size(telo_detail_path) > 0) {
-      telo_detail <- tryCatch(read_tsv(telo_detail_path, show_col_types = FALSE), error = function(e) NULL)
-      if (!is.null(telo_detail) && nrow(telo_detail) > 0) {
-        # Only show scaffolds that HAVE telomeres (to keep it compact)
-        telo_has <- telo_detail %>%
-          filter(telomere_5prime == 1 | telomere_3prime == 1) %>%
-          mutate(
-            length = scales::comma(as.numeric(length)),
-            telomere_5prime = ifelse(telomere_5prime == 1, "Yes", "—"),
-            telomere_3prime = ifelse(telomere_3prime == 1, "Yes", "—"),
-            telomere_both   = ifelse(telomere_both == 1, "Yes", "—")
-          ) %>%
-          rename(
-            Haplotype = haplotype_id, Scaffold = scaffold, Length = length,
-            `5'` = telomere_5prime, `3'` = telomere_3prime, Both = telomere_both
-          )
-        
-        if (nrow(telo_has) > 0) {
-          md <- c(md,
-                  make_collapsible(
-                    make_markdown_table(telo_has),
-                    "Click to expand: Scaffolds with detected telomeres"
-                  )
-          )
-        }
-      }
+
+    detail <- read_tsv(file.path(dirname(telo_path), "all_telomeres.tsv"), show_col_types = FALSE)
+    hits <- detail %>%
+      filter(telomere_5prime == 1 | telomere_3prime == 1 | telomere_unresolved == 1) %>%
+      arrange(haplotype_id, desc(length), scaffold) %>%
+      transmute(Assembly = haplotype_id, Sequence = scaffold,
+                `Length (bp)` = scales::comma(length, accuracy = 1),
+                Evidence = case_when(telomere_unresolved == 1 ~ "Single window, ends unresolved",
+                                     telomere_both == 1 ~ "Both ends",
+                                     telomere_5prime == 1 ~ "5' only", TRUE ~ "3' only"))
+    if (nrow(hits)) {
+      md <- c(md, make_collapsible(make_markdown_table(hits), "Sequences with repeat evidence"))
     }
   }
 } else {

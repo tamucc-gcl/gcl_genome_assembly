@@ -174,18 +174,10 @@ process TIDK_PLOT {
 ========================================================================================
     TIDK_SUMMARIZE
 ========================================================================================
-    Parse the TIDK_SEARCH windowed TSV to produce a per-scaffold telomere
-    presence/absence summary comparable to the old SCAN_TELOMERES output.
+    Use indexed sequence lengths. A positive window covering the entire
+    sequence cannot resolve either end, even if its repeat count is high.
 
-    This keeps the summary report section backward-compatible while adding
-    richer tidk data.
-
-    Logic:
-      - For each scaffold, check first and last windows for motif counts
-        above a threshold (params.telomere_min_repeats).
-      - Report 5'/3'/both presence and overall percentage.
-
-    Input : tuple(haplotype_id, search_tsv)
+    Input : tuple(haplotype_id, search_tsv, final_fai)
     Output: tuple(haplotype_id, summary_tsv)  — one row per haplotype
             tuple(haplotype_id, detail_tsv)   — one row per scaffold
 ========================================================================================
@@ -195,7 +187,7 @@ process TIDK_SUMMARIZE {
     label 'summarize_assembly'
 
     input:
-    tuple val(haplotype_id), path(search_tsv)
+    tuple val(haplotype_id), path(search_tsv), path(final_fai)
 
     output:
     tuple val(haplotype_id), path("${haplotype_id}.telomere_summary.tsv"),  emit: summary
@@ -207,47 +199,55 @@ process TIDK_SUMMARIZE {
     set -euo pipefail
 
     python3 << 'PYEOF'
-import csv, sys, collections
+import csv
 
 min_count = ${min_count}
 hap_id = "${haplotype_id}"
+lengths = {}
+with open("${final_fai}") as fh:
+    for row in csv.reader(fh, delimiter="\\t"):
+        if row[0] in lengths:
+            raise ValueError(f"Duplicate sequence in FASTA index: {row[0]}")
+        lengths[row[0]] = int(row[1])
 
-# ---- Parse windowed TSV from tidk search ----
-# Columns: id, window, forward_repeat_number, reverse_repeat_number, telomeric_repeat_number
-scaffolds = collections.OrderedDict()  # scaffold -> {windows: [(start, fwd, rev, total)], length: int}
-
+# tidk's window is an endpoint, including the last partial window.
+# Keep only the outermost counts and number of windows.
+ends = {}
 with open("${search_tsv}") as fh:
-    reader = csv.DictReader(fh, delimiter="\\t")
-    for row in reader:
-        scaf = row["id"]
-        win_start = int(row["window"])
-        total = int(row["telomeric_repeat_number"]) if "telomeric_repeat_number" in row else (
-            int(row.get("forward_repeat_number", 0)) + int(row.get("reverse_repeat_number", 0))
-        )
-        if scaf not in scaffolds:
-            scaffolds[scaf] = {"windows": [], "max_end": 0}
-        scaffolds[scaf]["windows"].append((win_start, total))
-        end = win_start + ${params.tidk_search_window ?: 10000}
-        if end > scaffolds[scaf]["max_end"]:
-            scaffolds[scaf]["max_end"] = end
+    for row in csv.DictReader(fh, delimiter="\\t"):
+        name = row["id"]
+        end = int(row["window"])
+        if name not in lengths or not 0 < end <= lengths[name]:
+            raise ValueError(f"Window outside indexed sequence: {name} at {end}")
+        count = (int(row["telomeric_repeat_number"]) if "telomeric_repeat_number" in row
+                 else int(row["forward_repeat_number"]) + int(row["reverse_repeat_number"]))
+        if name not in ends:
+            ends[name] = [end, count, end, count, 1]
+        else:
+            entry = ends[name]
+            if end < entry[0]:
+                entry[:2] = end, count
+            if end > entry[2]:
+                entry[2:4] = end, count
+            entry[4] += 1
 
-# ---- Determine telomere presence per scaffold ----
 detail_rows = []
-for scaf, data in scaffolds.items():
-    wins = sorted(data["windows"], key=lambda x: x[0])
-    length = data["max_end"]
-    # First window = 5' end, last window = 3' end
-    has_5 = 1 if (wins and wins[0][1] >= min_count) else 0
-    has_3 = 1 if (wins and wins[-1][1] >= min_count) else 0
-    has_both = 1 if (has_5 and has_3) else 0
+for name, length in lengths.items():
+    if name not in ends or ends[name][2] != length:
+        raise ValueError(f"Missing final tidk window for {name} (expected endpoint {length})")
+    first, left, last, right, windows = ends[name]
+    distinct = first != last
+    has_5 = int(distinct and left >= min_count)
+    has_3 = int(distinct and right >= min_count)
     detail_rows.append({
-        "haplotype_id": hap_id, "scaffold": scaf, "length": length,
-        "telomere_5prime": has_5, "telomere_3prime": has_3, "telomere_both": has_both
+        "haplotype_id": hap_id, "scaffold": name, "length": length,
+        "telomere_5prime": has_5, "telomere_3prime": has_3, "telomere_both": has_5 * has_3,
+        "telomere_unresolved": int(not distinct and left >= min_count), "windows": windows
     })
 
 # ---- Write per-scaffold detail ----
 with open(f"{hap_id}.telomeres.tsv", "w") as out:
-    fields = ["haplotype_id", "scaffold", "length", "telomere_5prime", "telomere_3prime", "telomere_both"]
+    fields = ["haplotype_id", "scaffold", "length", "telomere_5prime", "telomere_3prime", "telomere_both", "telomere_unresolved", "windows"]
     w = csv.DictWriter(out, fieldnames=fields, delimiter="\\t")
     w.writeheader()
     w.writerows(detail_rows)
@@ -260,27 +260,30 @@ three = sum(r["telomere_3prime"] for r in detail_rows)
 both = sum(r["telomere_both"] for r in detail_rows)
 five_only = five - both
 three_only = three - both
-none = total - five - three + both
-pct = f"{(five + three - both) / total * 100:.2f}" if total > 0 else "0.00"
+unresolved = sum(r["telomere_unresolved"] for r in detail_rows)
+positive = five + three - both + unresolved
+none = total - positive
+pct = f"{positive / total * 100:.2f}" if total > 0 else "0.00"
 
 with open(f"{hap_id}.telomere_summary.tsv", "w") as out:
     fields = ["haplotype_id", "scaffolds", "total_length", "telomere_5prime", "telomere_3prime",
-              "telomere_both", "telomere_5prime_only", "telomere_3prime_only", "telomere_none", "pct_with_telomere"]
+              "telomere_both", "telomere_5prime_only", "telomere_3prime_only", "telomere_none", "pct_with_telomere", "telomere_unresolved", "min_repeats"]
     w = csv.DictWriter(out, fieldnames=fields, delimiter="\\t")
     w.writeheader()
     w.writerow({
         "haplotype_id": hap_id, "scaffolds": total, "total_length": total_len,
         "telomere_5prime": five, "telomere_3prime": three, "telomere_both": both,
         "telomere_5prime_only": five_only, "telomere_3prime_only": three_only,
-        "telomere_none": none, "pct_with_telomere": pct
+        "telomere_none": none, "pct_with_telomere": pct,
+        "telomere_unresolved": unresolved, "min_repeats": min_count
     })
 PYEOF
     """
 
     stub:
     """
-    printf "haplotype_id\\tscaffolds\\ttotal_length\\ttelomere_5prime\\ttelomere_3prime\\ttelomere_both\\ttelomere_5prime_only\\ttelomere_3prime_only\\ttelomere_none\\tpct_with_telomere\\n" > ${haplotype_id}.telomere_summary.tsv
-    printf "haplotype_id\\tscaffold\\tlength\\ttelomere_5prime\\ttelomere_3prime\\ttelomere_both\\n" > ${haplotype_id}.telomeres.tsv
+    printf "haplotype_id\\tscaffolds\\ttotal_length\\ttelomere_5prime\\ttelomere_3prime\\ttelomere_both\\ttelomere_5prime_only\\ttelomere_3prime_only\\ttelomere_none\\tpct_with_telomere\\ttelomere_unresolved\\tmin_repeats\\n" > ${haplotype_id}.telomere_summary.tsv
+    printf "haplotype_id\\tscaffold\\tlength\\ttelomere_5prime\\ttelomere_3prime\\ttelomere_both\\ttelomere_unresolved\\twindows\\n" > ${haplotype_id}.telomeres.tsv
     """
 }
 

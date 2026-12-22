@@ -36,7 +36,8 @@ directories. The default `link` requests hard links on the same filesystem.
 ## Inputs and identity
 
 The sample CSV requires `sample_id`. Supported columns include `hifi_bam`, `ont_fastq`,
-`hic_r1`, `hic_r2`, `sr_r1`, `sr_r2`, `taxid`, `species`, and `ploidy`.
+`hic_r1`, `hic_r2`, `sr_r1`, `sr_r2`, `taxid`, `species`, `ploidy`, `n_hap`, `dedup`,
+`mito_tool`, `plastid_accession` and `pmat_genome_bp`.
 Omit unused columns or leave them empty. Sample IDs must be unique, beginning with
 a letter/number and containing only letters, numbers, underscores, periods or hyphens.
 Mate files must occur together; the same physical read file cannot be assigned twice.
@@ -62,7 +63,13 @@ Use one long-read platform per sample. HiFi and ONT default to one primary
 assembly without Hi-C. Diploid samples with Hi-C default to two outputs.
 An explicit `n_hap` value of 1 or 2 overrides the output count independently
 of organism ploidy. See [ONT inputs and optional QC](ont-read-qc.md) for
-limits on downstream analyses. Paired shotgun input alone uses the supported SPAdes/conditioning route and
+limits on downstream analyses. The ONT route accepts one merged FASTQ.gz.
+An optional shotgun pair from the same individual supplies k-mer QC.
+ONT with Hi-C still requires validation on real data. External haplotig purging
+defaults to off for both long-read platforms. Select `dedup=purge_dups` per row
+or use `--run_purge_dups true` for rows without a strategy.
+
+Paired shotgun input alone uses the supported SPAdes/conditioning route and
 its organelle workflow. Linked-read columns are validated but no linked-read
 scaffolder is supported. Shotgun + Hi-C scaffolding is not wired.
 

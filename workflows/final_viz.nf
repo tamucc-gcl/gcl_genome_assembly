@@ -44,7 +44,8 @@ workflow FINAL_VIZ {
     TIDK_EXPLORE(ch_final_by_id)
     TIDK_SEARCH(ch_final_by_id_telo)
     TIDK_PLOT(TIDK_SEARCH.out.search_tsv)
-    TIDK_SUMMARIZE(TIDK_SEARCH.out.search_tsv)
+    ch_index = ch_finalized.map { meta, fa, fai -> tuple(meta.id, fai) }
+    TIDK_SUMMARIZE(TIDK_SEARCH.out.search_tsv.join(ch_index, failOnMismatch:true, failOnDuplicate:true))
     COLLECT_TIDK_RESULTS(
         TIDK_SUMMARIZE.out.summary.map   { haplotype_id, summary   -> summary   }.collect(),
         TIDK_SUMMARIZE.out.telomeres.map { haplotype_id, telomeres -> telomeres }.collect()
@@ -55,6 +56,6 @@ workflow FINAL_VIZ {
     dotplot          = ch_pw_dotplot
     riparian         = ch_pw_riparian
     tidk_plot        = TIDK_PLOT.out.plot
-    telomere_summary = COLLECT_TIDK_RESULTS.out.summary
+    telomere_summary = COLLECT_TIDK_RESULTS.out.summary.combine(COLLECT_TIDK_RESULTS.out.telomeres)
     versions         = QUAST_FINAL.out.versions.mix(TIDK_EXPLORE.out.versions).mix(ch_pairwise_versions)
 }

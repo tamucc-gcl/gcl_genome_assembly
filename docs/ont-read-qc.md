@@ -12,6 +12,7 @@ sample_B,12345,2,reads/B.fastq.gz,,
 
 ```bash
 nextflow run main.nf -profile slurm -resume --sample_sheet /project/data/samples.csv \
+    --qc_mode all_stages --run_post_assembly true --run_pairwise_alignments false \
     --outdir /project/comparisons/ont-assembly/results
 ```
 
@@ -126,7 +127,7 @@ graphs with supported sequences. The comparison files stay under
 Use `ont_read_qc.nf` to inspect reads before assembly. This separate workflow
 does not assemble, filter or polish the ONT input.
 
-## Run
+### Run
 
 Use a fresh analysis directory for each input set and keep the work and
 Nextflow cache directories for resume. Set `pipeline` to the checkout.
@@ -135,8 +136,6 @@ Nextflow cache directories for resume. Set `pipeline` to the checkout.
 nextflow -C "$pipeline/ont_qc.config" run "$pipeline/ont_read_qc.nf" \
     -profile slurm -resume -w "$PWD/work" \
     --sample_sheet "$PWD/reads.csv" --outdir "$PWD/results"
-python3 "$pipeline/development/ont_qc/check_results.py" \
-    --sheet reads.csv --results results
 ```
 
 The sample CSV uses the normal relative-path and sample naming rules.
@@ -152,10 +151,9 @@ individual_B,2,reads/B.fq.gz,,,auto
 HiFi combined with ONT, missing mates and duplicate file assignments are
 invalid. Hi-C metadata can be validated but contributes no reads to QC.
 The Slurm profile uses Nextflow 23.10.1 and Conda. Adapt the site settings
-for queue, scratch and environment cache as needed. The controller calls
-Python 3 for the optional publication check.
+for queue, scratch and environment cache as needed.
 
-## Read the report
+### Read the report
 
 - Open `qc/ont/read_qc.md` for the cohort and `qc/ont/<sample>/report/read_qc.html`
   for a self-contained individual summary. The adjacent Markdown report links
@@ -211,10 +209,27 @@ GenomeScope percentages refer to the multiplicity range beside each value.
 They measure separate fits over different ranges, not a confidence interval.
 Matched shotgun reads supply the k-mers. ONT reads supply mapped depth.
 
-## Local regression checks
+With reporting, post-assembly and QC enabled, open `assembly_details.md`.
+The Merqury table links each available copy-number histogram and its line,
+filled and stacked plots. `--qc_mode final_only` includes final spectra.
+Use `--qc_mode all_stages` to compare earlier stages. A diploid read set can
+contain alleles absent from a primary assembly. Interpret low completeness
+alongside QV, BUSCO and the spectrum before considering additional purging.
 
-Run `development/ont_qc/test_stats.py` with Python and NumPy. In an empty
-test directory run `development/ont_qc/fixture.py` from the checkout to create
-synthetic input tables under `inputs/`. Check `mixed.csv`, `ont.csv` and
-`paired.csv`. The two negative sheets `bad.csv` and `both.csv` should fail
-during validation. Use `--jellyfish_hash_size 2M` for the tiny fixture only.
+Telomere detection uses the first and last tidk windows on each final sequence.
+The defaults are 10,000 bp windows and at least 10 repeats across both strands
+(`--tidk_search_window` and `--telomere_min_repeats`). A positive single
+window cannot identify which end contains the repeats. These records count
+once toward the percentage with repeat evidence and appear as unresolved.
+Only distinct positive end windows count as both. A negative single window
+counts as none. Sequence lengths come from the final FASTA index.
+The tables are `telomeres/all_telomere_summaries.tsv` and
+`telomeres/all_telomeres.tsv`. Inspect the window counts under
+`telomeres/search/` when a short terminal window affects interpretation.
+End-window evidence alone cannot establish chromosome completeness.
+
+For a full assembly run, check published links after Nextflow finishes.
+
+```bash
+python3 "$pipeline/py_scripts/validate_report.py" --root /project/comparisons/ont-assembly/results
+```

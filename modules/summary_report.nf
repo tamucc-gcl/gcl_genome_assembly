@@ -27,7 +27,7 @@ process SUMMARY_REPORT {
     input:
     path(report_manifest)       // TSV: type  id  id2  filename  subdir
     path(compiled_qc_csv)       // assembly_qc_metrics.csv from COMPILE_FINAL_QC
-    path(telomere_summary)      // all_telomere_summaries.tsv  OR  NO_TELOMERES
+    tuple path(telomere_summary), path(telomere_details)  // stage both tables together
     path(pairwise_summary)      // pairwise_alignment_summary.tsv  OR  NO_PAIRWISE
     path(mito_stats)            // all_mito_stats.tsv or NO_MITO_STATS
     path(teloclip_stats)        // all_teloclip_stats.tsv or NO_TELOCLIP_STATS

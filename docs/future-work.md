@@ -6,17 +6,20 @@ evidence, unresolved risks, next experiment and decision date.
 
 ## Oxford Nanopore long reads
 
-**17 December 2026 — scope agreed.** The first target is an unpolished
-primary nuclear assembly from one diploid individual without Hi-C. Use
-hifiasm in ONT mode for compatible reads. Same-individual shotgun Illumina
-reads can supply genome-size estimates and independent k-mer QC. Keep
-assembly, mapping and k-mer input choices separate so ONT alone also works.
+The [ONT workflow](ont-read-qc.md) supports an unpolished primary assembly by
+default without Hi-C, or two partially phased assemblies with `n_hap=2`.
+Nuclear assembly, ONT read QC, mapping, matched-shotgun k-mer QC, plant PMAT2
+recovery and reporting have run on real data. The production check reused
+cached nuclear and organelle assemblies. Adding the corrected-read export to
+an assembly that lacks it still requires a new hifiasm task.
 
-For diploid long-read samples, plan for one primary assembly without Hi-C
-and two assemblies with Hi-C when phasing is supported. Preserve the
-per-sample `n_hap` override and distinguish partially phased output from
-Hi-C phasing. The primary-only test cannot validate the following extensions.
-Record a decision and date for each after reviewing its evidence.
+### External haplotig purging
+
+The opt-in ONT route passed synthetic retention and removal checks. Before
+considering any default change, compare pre- and post-purge results on a real
+sample with suspected redundant haplotigs. Check depth and candidate intervals,
+independent k-mer support, lost BUSCOs and genuine duplicated loci. The
+primary production run left this option off.
 
 ### Hi-C scaffolding and chimera review
 
